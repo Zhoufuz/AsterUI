@@ -10,6 +10,10 @@
 
 ## 控件预览
 
+[![紧凑布局中，长分组的末尾四个控件自动排到短列下方](docs/screenshots/Aster-Density.jpg)](docs/compact.md)
+
+**1.4** 支持滑动切页和双列自动排版。短列优先接收后续分组，长分组还可以拆出完整的控件续排。查看[布局设置和六个新控件](docs/compact.md)。
+
 [![调色盘可输入 HEX 和 RGB，多选菜单支持搜索，三条通知各自计时](docs/screenshots/Aster-Components.png)](https://golt.gitbook.io/aster-ui/gallery)
 
 - [颜色选择器](https://golt.gitbook.io/aster-ui/reference/colors)　拖动色板或输入 HEX 和 RGB，确认后应用主题。

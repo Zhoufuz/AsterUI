@@ -6,6 +6,7 @@
   * [标签与查找](navigation.md)
   * [按键绑定](keybinds.md)
 * [组件速查](reference.md)
+  * [紧凑布局与交互控件](compact.md)
   * [按钮、菜单与弹窗](buttons.md)
   * [通知队列](notifications.md)
   * [输入框与校验](input.md)

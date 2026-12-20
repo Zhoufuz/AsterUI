@@ -1,4 +1,4 @@
--- Aster UI · v1.3 · Client ModuleScript
+-- Aster UI · v1.4 · Client ModuleScript
 -- In Roblox Studio, require ReplicatedStorage.AsterUI from a LocalScript.
 local TweenService = game:GetService("TweenService")
 local Players = game:GetService("Players")
@@ -77,6 +77,7 @@ local function move(o,t,props,style)
 	if not slots then slots=setmetatable({},{__mode="v"}) running[o]=slots end
 	for key in pairs(props) do slots[key]=tween end
 	tween:Play()
+	return tween
 end
 
 local function feedback(b,target)
@@ -105,6 +106,8 @@ end
 
 -- Small line icons in local 24 by 24 coordinates. No image IDs or HTTP calls.
 local paths = {
+	star={{12,2,15,8.5,22,9.5,17,14.5,18.2,21.5,12,18.1,5.8,21.5,7,14.5,2,9.5,9,8.5,12,2}},
+	table={{3,4,21,4,21,20,3,20,3,4},{3,10,21,10},{3,15,21,15},{10,10,10,20}},
 	edit={{4,16,16,4,20,8,8,20,3,21,4,16},{13,7,17,11}},
 	palette={{12,12,9},{7,10,1},{11,7,1},{16,8,1},{18,13,1},{8,16,1.8}},
 	search={{10,10,6.5},{15,15,21,21}},
@@ -207,6 +210,18 @@ end
 function Window:SetMotion(enabled)
 	self.speed=enabled and .17 or 0
 	self.gui:SetAttribute("ReducedMotion",not enabled)
+	self.backGui:SetAttribute("ReducedMotion",not enabled)
+	if not enabled and self.deck then
+		self:_settlePages()
+		self:_revealCurrent()
+		for _,page in ipairs(self.pages) do
+			for _,item in ipairs(page.items) do
+				local group=item.owner
+				if group and group.fold then group:Collapse(group.collapsed,true) end
+			end
+		end
+		if self.resizing then self:_layout() end
+	end
 end
 
 function Window:Center()
@@ -222,6 +237,7 @@ function Window:_position(offset)
 end
 
 function Window:_dismissPopup()
+	if self.holding then self.holding:Cancel() end
 	self:CancelListening()
 	local close=self.popupCleanup
 	self.popupCleanup,self.popupOwner=nil,nil
@@ -248,8 +264,9 @@ end
 
 function Window:SetMinimized(mini)
 	self:_dismiss()
-	self.mini=mini
-	self:_layout()
+	local changed=self.mini~=(mini==true)
+	self.mini=mini==true
+	self:_layout(changed and self.frame.Visible)
 end
 
 function Window:SetVisible(visible)
@@ -257,7 +274,17 @@ function Window:SetVisible(visible)
 	self.frame.Visible=visible
 	self.launcher.Visible=not visible
 	self.backGui.Enabled=visible
-	if visible then self:SetMinimized(false) end
+	if visible then
+		self:SetMinimized(false)
+		if self.speed>0 then
+			local target=self.scale.Scale
+			self.scale.Scale=target*.94
+			move(self.scale,.24,{Scale=target},Enum.EasingStyle.Back)
+		end
+	else
+		self:_settlePages()
+		pulse(self.launcher,self,true)
+	end
 end
 
 function Window:Destroy()
@@ -424,8 +451,12 @@ end
 
 -- Navigation keeps a compact segmented control for a few tabs. Larger
 -- sets have previous/next buttons, native touch scrolling and a page picker.
-function Window:_revealCurrent()
+function Window:_revealCurrent(duration)
 	if self.mini or not self.current then return end
+	local t=duration or 0
+	self.thumb.Visible=true
+	self.thumb.Size=self.current.nav.Size
+	move(self.thumb,t,{Position=self.current.nav.Position})
 	local width=self.nav.AbsoluteWindowSize.X
 	if width<1 then return end
 	local slot=self.tabWidth*self.scale.Scale
@@ -433,7 +464,7 @@ function Window:_revealCurrent()
 	local first=math.clamp(index-1-math.floor((self.visibleCount-1)/2),0,
 		math.max(0,#self.pages-self.visibleCount))
 	local x=math.min(first*slot,math.max(0,self.nav.AbsoluteCanvasSize.X-width))
-	self.nav.CanvasPosition=Vector2.new(math.round(x),0)
+	move(self.nav,t,{CanvasPosition=Vector2.new(math.round(x),0)})
 end
 
 function Window:SelectTab(index)
@@ -460,7 +491,10 @@ function Window:ShowTabs()
 	sheet.AnchorPoint=center
 	sheet.Active=true
 	stroke(sheet,white,0,1.5)
-	new("UIScale",sheet,{Scale=scale})
+	local zoom=new("UIScale",sheet,{Scale=scale*.95})
+	move(zoom,self.speed,{Scale=scale},Enum.EasingStyle.Back)
+	sheet.Position=u(.5,0,.5,14)
+	move(sheet,self.speed,{Position=pct(.5,.5)})
 	text(sheet,"Title","全部标签",px(21,0),px(130,60),21,ink,bold)
 	text(sheet,"Count",string.format("%02d  /  %02d",self.current.index,count),
 		u(1,-160,0,0),px(92,60),16,subtle,bold,Enum.TextXAlignment.Right)
@@ -520,10 +554,12 @@ function Window:_layoutTabs(w,pad,bar)
 	self:_revealCurrent()
 end
 
-function Window:_layout()
+function Window:_layout(animate)
 	local size=self.safe.AbsoluteSize
 	if size.X<1 or size.Y<1 then return end
 	self:_dismissPopup()
+	self:_settlePages()
+	local t=animate and self.speed*1.4 or 0
 	local stacked=size.X<620
 	local s=math.clamp(math.min(size.X/800,size.Y/496),.78,1.16)
 	if size.Y<366 then s=math.clamp((size.Y-18)/416,.72,.81) end
@@ -531,13 +567,24 @@ function Window:_layout()
 	local w=math.min(stacked and 410 or 740,math.floor((size.X-24)/s))
 	local h=math.min(stacked and 754 or 432,math.floor((size.Y-18)/s))
 	local narrow=h<430 and not stacked
-	local pad=stacked and 13 or 22
-	local head=stacked and 112 or (narrow and 62 or 80)
+	local pad=stacked and 13 or (self.compact and 14 or 22)
+	local head=stacked and 112 or (self.compact and 60 or (narrow and 62 or 80))
 	local bar=stacked and 57 or head
 	if self.mini then w=math.min(w,290) h=54 bar=54 end
 	self.stacked,self.width,self.narrow=stacked,w,narrow
-	self.scale.Scale=s
-	self.frame.Size=px(w,h)
+	move(self.scale,0,{Scale=s})
+	self.resizing=t>0
+	self.frame.ClipsDescendants=t>0
+	local resize=move(self.frame,t,{Size=px(w,h)})
+	self.resize=resize
+	if resize then
+		resize.Completed:Once(function()
+			if self.resize~=resize or self.dead then return end
+			self.frame.ClipsDescendants=false
+			self.resizing=false
+			self:_position(self.offset)
+		end)
+	end
 	self.title.Size=u(1,0,0,bar)
 	self.searchButton.Visible=not self.mini
 	self.brand.Size=u(0,self.stacked and 116 or 84,1,0)
@@ -545,11 +592,12 @@ function Window:_layout()
 	self:_layoutTabs(w,pad,bar)
 	for _,layer in ipairs(self.layers) do layer:_layout() end
 	self:_placeNotices()
-	self.collapse.Icon.Rotation=self.mini and 90 or 0
+	move(self.collapse.Icon,t,{Rotation=self.mini and 90 or 0})
+	self.deck.Position=px(pad-3,head-2)
+	self.deck.Size=px(w-2*pad+6,math.max(0,h-head-9))
+	self.deck.Visible=not self.mini
 	for _,page in ipairs(self.pages) do
 		page.body.Visible=page==self.current and not self.mini
-		page.body.Position=px(pad-3,head-2)
-		page.body.Size=u(1,-2*pad+6,1,-head-9)
 		page:_arrange(w-2*pad)
 	end
 	if not self.lastView or self.lastView~=size then self.offset=Vector2.zero self.lastView=size end
@@ -595,6 +643,7 @@ end
 function UI.new(config)
 	config=config or {}
 	local order=config.DisplayOrder or 40
+	assert(config.TransitionTime==nil or (type(config.TransitionTime)=="number" and config.TransitionTime>=0 and config.TransitionTime<=1),"TransitionTime must be 0..1")
 	local self=setmetatable({pages={},visits={},undo={},redo={},recentColors={},layers={},flags={},flagOrder={},usedKeys={},paints={},shadows={},offset=Vector2.zero,speed=.16,version=0,
 		accent=config.Accent or defaultAccent,queue={},duration=config.Duration or 3,
 		maxNotices=math.clamp(math.floor(config.MaxNotifications or 3),1,3),noticeIcons=true,bottomNotice=config.BottomNotice==true},Window)
@@ -602,6 +651,13 @@ function UI.new(config)
 		ScreenInsets=Enum.ScreenInsets.CoreUISafeInsets,ZIndexBehavior=Enum.ZIndexBehavior.Sibling})
 	self.backGui=new("ScreenGui",nil,{Name=self.gui.Name.."Backdrop",ResetOnSpawn=false,DisplayOrder=order-1,
 		ScreenInsets=Enum.ScreenInsets.None,ZIndexBehavior=Enum.ZIndexBehavior.Sibling})
+	self.transitionTime=config.TransitionTime or .28
+	self.compact=config.Density=="Compact" or (config.Density==nil and not game:GetService("UserInputService").TouchEnabled)
+	self.balance=config.Balance~=false
+	self.headerHeight=self.compact and 44 or 60
+	self.rowHeight=self.compact and 50 or 62
+	self.mini=false
+	self:SetMotion(config.Motion~=false)
 	local container=mountScreens(self.gui,self.backGui,config.Parent)
 	self.keys=new("InputContext",self.gui,{Name="AsterKeys",Enabled=true,Priority=1150,Sink=false})
 	local released=game:GetService("UserInputService").InputEnded:Connect(function(io)
@@ -662,6 +718,11 @@ function UI.new(config)
 	self.nav.ScrollBarThickness=0
 	self.nav.ScrollBarImageTransparency=1
 	corner(self.nav,15)
+	self.thumb=box(self.nav,"Selection",px(4,4),px(0,36),white,12)
+	self.thumb.Visible,self.thumb.BackgroundTransparency=false,.04
+	stroke(self.thumb,white,.15)
+	self.deck=box(win,"Pages",px(0,0),full)
+	self.deck.ClipsDescendants=true
 	local function navigationButton(name,id,width,callback)
 		local b=button(win,name,px(0,0),px(width,40),white,14)
 		b.BackgroundTransparency=.52
@@ -712,19 +773,18 @@ end
 
 function Window:Tab(title)
 	local page=setmetatable({window=self,title=title,items={},width=696,index=#self.pages+1},Page)
-	page.body=scroll(self.frame,"Page"..(#self.pages+1))
+	page.body=scroll(self.deck,"Page"..(#self.pages+1))
 	page.body.Visible=false
 	page.nav=button(self.nav,"Tab"..(#self.pages+1),px(0,0),px(100,36),white,12)
 	local b=page.nav
-	local edge=stroke(b,white,.15)
+	b.BackgroundTransparency=1
 	local lbl=text(b,"Label",title,px(0,0),full,18,muted,medium,Enum.TextXAlignment.Center)
 	local over=false
 	local function paint()
 		local selected=self.current==page
-		lbl.TextColor3=selected and self.accent:Lerp(ink,.25) or muted
+		move(lbl,self.speed,{TextColor3=selected and self.accent:Lerp(ink,.25) or muted})
 		lbl.Font=selected and bold or medium
-		edge.Enabled=selected
-		move(b,self.speed,{BackgroundTransparency=selected and .04 or (over and .65 or 1)})
+		move(b,self.speed,{BackgroundTransparency=not selected and over and .65 or 1})
 	end
 	page.paint=paint
 	b.MouseEnter:Connect(function() over=true paint() end)
@@ -737,38 +797,188 @@ function Window:Tab(title)
 	return page
 end
 
+-- Keep the original ScrollingFrames (and their individual scroll positions).
+-- Only the two pages in flight are visible, even in a long tab strip.
+function Window:_settlePages()
+	self.slide=nil
+	self.departing=nil
+	for _,page in ipairs(self.pages) do
+		local active=page==self.current and not self.mini
+		page.body.Visible=active
+		page.body.Interactable=active
+		move(page.body,0,{Position=px(0,0)})
+	end
+end
+
 function Page:Select()
 	local win=self.window
 	win:_dismiss()
+	local old=win.current
+	local t=win.speed>0 and old and old~=self and not win.mini and win.frame.Visible and win.transitionTime or 0
 	win.current=self
-	win:_revealCurrent()
-	for _,page in ipairs(win.pages) do
-		page.body.Visible=page==self and not win.mini
-		page.paint()
+	if old then old.paint() end
+	self.paint()
+	if old~=self then
+		win:_revealCurrent(t)
+		if t==0 then
+			win:_settlePages()
+		else
+			local from=old
+			-- Interrupt from whichever page is still occupying most of the viewport.
+			if win.departing and self~=win.departing and math.abs(old.body.Position.X.Scale)>.5 then
+				from=win.departing
+			end
+			local dir=self.index>from.index and 1 or -1
+			local reversing=win.departing==self
+			local start=reversing and self.body.Position or pct(dir,0)
+			local origin=reversing and from.body.Position or px(0,0)
+			win:_settlePages()
+			win.departing=from
+			local a,b=from.body,self.body
+			a.Visible,a.Interactable,b.Interactable=true,false,false
+			a.Position,b.Position=origin,start
+			move(a,t,{Position=pct(-dir,0)})
+			local slide=move(b,t,{Position=px(0,0)})
+			win.slide=slide
+			if slide then
+				slide.Completed:Once(function(state)
+					if not win.dead and win.slide==slide and state==Enum.PlaybackState.Completed then win:_settlePages() end
+				end)
+			else win:_settlePages() end
+		end
+	else
+		win:_revealCurrent()
 	end
 	if self.onSelect then self.onSelect() end
 end
 
--- Pair adjacent groups when the width permits. The same cards stack on phones.
+-- Full-width content starts a new band. Inside a band, the two columns
+-- advance separately. Only whole rows can continue into the other column.
+local function continuation(item,parent)
+	if not item.more then
+		local card=box(parent,"Continuation",px(0,0),full,white,17)
+		card.BackgroundTransparency=.23
+		stroke(card,white,.12,1.2)
+		local _,tint=icon(card,"stack",px(28,18),16,muted)
+		item.owner.window:_bind(tint)
+		text(card,"Heading","",px(46,0),u(1,-62,0,36),16,muted,bold)
+		item.more=card
+	end
+	item.more.Heading.Text=item.frame.Heading.Text.." · 续"
+	return item.more
+end
+
+local function splitRows(item,delta,gap)
+	if not item.owner or not item.balance or delta<106 or item.visibleCount==0 then return end
+	local rows=item.owner.rows
+	local tail,cut,best=0,nil,delta
+	for i=#rows,1,-1 do
+		local r=rows[i]
+		if r.Visible then
+			tail+=r.Size.Y.Offset
+			local diff=math.abs(delta-2*tail-42-gap)
+			if diff<best and tail+42+gap<delta and item.expanded-tail>=item.owner.window.headerHeight+46
+				and not r:GetAttribute("SectionBreak") then
+				cut,best=i,diff
+			end
+		end
+	end
+	if cut and delta-best>=78 then return cut end
+end
+
+local function placeGroup(item,body,x,y,w,split,otherX,otherY,grid)
+	local group=item.owner
+	if not group then return item.height,0 end
+	local top=group.window.headerHeight
+	local left,right,tail=top,top,36
+	local more=split and continuation(item,body)
+	if item.more then item.more.Visible=split~=nil end
+	local ratio=group.fold and group.fold.Value or 1
+	for i,r in ipairs(group.rows) do
+		local second=split and i>=split
+		local parent=second and more or item.frame
+		if r.Parent~=parent then r.Parent=parent end
+		if not r.Visible then continue end
+		local h=r.Size.Y.Offset
+		local across=grid and not r:GetAttribute("SectionBreak")
+		local ax,ay=0,left
+		if second then
+			ay=tail
+			tail+=h
+		elseif across then
+			if right<left then ax,ay=w/2,right right+=h else left+=h end
+		else
+			ay=math.max(left,right)
+			left,right=ay+h,ay+h
+		end
+		r.Position=px(ax,ay)
+		r.Size=u(across and .5 or 1,0,0,h)
+	end
+	local height=top+6+math.round((math.max(left,right)-top)*ratio)
+	item.frame.Position,item.frame.Size=px(x,y),px(w,height)
+	if more then
+		local otherHeight=math.round((tail+6)*ratio)
+		more.ClipsDescendants=ratio<1
+		more.Visible=otherHeight>0
+		more.Position,more.Size=px(otherX,otherY),px(w,otherHeight)
+		return height,otherHeight
+	end
+	return height,0
+end
+
 function Page:_arrange(width)
 	self.width=width or self.width
-	local gap=self.window.stacked and 12 or 16
+	local win=self.window
+	local gap=win.compact and 10 or (win.stacked and 12 or 16)
+	local w=math.floor((self.width-gap)/2)
+	local items=self.items
 	local y,i=3,1
-	while i<=#self.items do
-		local a,b=self.items[i],self.items[i+1]
-		local paired=not self.window.stacked and a.group and b and b.group
-		local w=paired and (self.width-gap)/2 or self.width
-		local h=paired and math.max(a.height,b.height) or a.height
-		local align=paired and math.abs(a.height-b.height)<=24
-		a.frame.Position,a.frame.Size=px(3,y),px(w,align and h or a.height)
-		if paired then
-			b.frame.Position,b.frame.Size=px(w+gap+3,y),px(w,align and h or b.height)
+	while i<=#items do
+		local first=items[i]
+		if not first.group then
+			first.frame.Position,first.frame.Size=px(3,y),px(self.width,first.height)
+			y+=first.height+gap
 			i+=1
+			continue
 		end
-		y+=h+gap
-		i+=1
+		local stop=i+1
+		if not win.stacked and not first.full then
+			while items[stop] and items[stop].group and not items[stop].full do stop+=1 end
+		end
+		if stop==i+1 then
+			local grid=not win.stacked and not first.full and win.balance and first.balance and (first.visibleCount or 0)>=4
+			y+=placeGroup(first,self.body,3,y,self.width,nil,nil,nil,grid)+gap
+		else
+			local bottom,last={y,y},{}
+			for j=i,stop-1 do
+				local item=items[j]
+				local col=bottom[1]<=bottom[2] and 1 or 2
+				item.col,item.top=col,bottom[col]
+				bottom[col]+=item.height+gap
+				last[col]=item
+			end
+			-- Split using expanded heights so the continuation retracts together
+			-- with its parent instead of jumping back into the first column.
+			local a,b=last[1],last[2]
+			local delta=a.top+(a.expanded or a.height)-b.top-(b.expanded or b.height)
+			local long=delta>=0 and 1 or 2
+			local short=3-long
+			local cut=win.balance and splitRows(last[long],math.abs(delta),gap) or nil
+			for j=i,stop-1 do
+				local item=items[j]
+				local split=item==last[long] and cut or nil
+				local h,tail=placeGroup(item,self.body,3+(item.col-1)*(w+gap),item.top,w,
+					split,3+(short-1)*(w+gap),bottom[short],false)
+				if split then
+					bottom[long]=item.top+h+gap
+					bottom[short]+=tail+gap
+				end
+			end
+			y=math.max(bottom[1],bottom[2])
+		end
+		i=stop
 	end
-	self.body.CanvasSize=px(0,y-gap+5)
+	self.body.CanvasSize=px(0,math.max(0,y-gap+5))
 end
 
 function Page:Custom(height)
@@ -780,58 +990,73 @@ function Page:Custom(height)
 end
 
 function Page:Group(title,symbol,opts)
-	local area,item=self:Custom(66)
+	local head=self.window.headerHeight
+	local area,item=self:Custom(head+6)
 	item.group=true
+	item.full=opts and opts.FullWidth==true
+	item.balance=not opts or opts.Balance~=false
 	area.BackgroundColor3,area.BackgroundTransparency=white,.23
 	corner(area,17)
 	stroke(area,white,.12,1.2)
-	local _,tint=icon(area,symbol or "window",px(31,32),21,muted)
-	text(area,"Heading",title,px(52,0),u(1,-66,0,64),21,ink,bold)
+	local _,tint=icon(area,symbol or "window",px(29,head/2+1),self.window.compact and 18 or 21,muted)
+	text(area,"Heading",title,px(48,0),u(1,opts and opts.Collapsible and -100 or -60,0,head+2),self.window.compact and 18 or 21,ink,bold)
 	self.window:_bind(tint)
-	self:_arrange()
 	local g=setmetatable({page=self,window=self.window,item=item,frame=area,count=0,rows={}},Group)
 	item.owner=g
 	g.searchable=not opts or opts.Searchable~=false
 	g.symbol=symbol or "window"
+	g:_flow()
 	if opts and opts.Collapsible then
-		local hit=button(area,"Fold",px(0,0),u(1,0,0,59))
+		local hit=button(area,"Fold",px(0,0),u(1,0,0,head))
 		g.caret=icon(hit,"down",u(1,-29,.5,0),16,muted)
 		hit.Activated:Connect(function() g:Collapse(not g.collapsed) end)
-		g:Collapse(opts.Collapsed==true)
+		g:Collapse(opts.Collapsed==true,true)
 	end
 	return g
 end
 
 function Group:_flow()
-	local y=60
+	local top=self.window.headerHeight
+	local y,count=top,0
+	local ratio=self.fold and self.fold.Value or (self.collapsed and 0 or 1)
 	for _,r in ipairs(self.rows) do
-		r.Visible=not self.collapsed and not r:GetAttribute("Hidden")
-		if r.Visible then r.Position=px(0,y) y+=r.Size.Y.Offset end
+		r.Visible=(ratio>0 or not self.collapsed) and not r:GetAttribute("Hidden")
+		if r.Visible then y+=r.Size.Y.Offset count+=1 end
 	end
-	self.item.height=y+6
+	self.frame.ClipsDescendants=ratio<1
+	self.item.expanded=y+6
+	self.item.visibleCount=count
+	self.item.height=top+6+math.round((y-top)*ratio)
 	self.page:_arrange()
 end
 
-function Group:Collapse(value)
-	self.collapsed=value
+function Group:Collapse(value,instant)
+	self.collapsed=value==true
+	if value and self.window.holding and self.window.holding.group==self then self.window.holding:Cancel() end
 	local focused=game:GetService("UserInputService"):GetFocusedTextBox()
-	if value and focused and focused:IsDescendantOf(self.frame) then focused:ReleaseFocus() end
-	if value and self.window.colorOwner and self.window.colorOwner.Frame.Parent==self.frame then self.window.colorOwner:Close() end
-	if value and self.window.popupOwner and self.window.popupOwner.Frame.Parent==self.frame then
+	if value and focused and (focused:IsDescendantOf(self.frame) or (self.item.more and focused:IsDescendantOf(self.item.more))) then focused:ReleaseFocus() end
+	if value and self.window.colorOwner and self.window.colorOwner.group==self then self.window.colorOwner:Close() end
+	if value and self.window.popupOwner and self.window.popupOwner.group==self then
 		self.window:_dismissPopup()
 	end
-	if self.caret then self.caret.Rotation=value and -90 or 0 end
+	local t=not instant and self.page==self.window.current and self.window.speed*1.35 or 0
+	if self.caret then move(self.caret,t,{Rotation=value and -90 or 0}) end
+	if not self.fold then
+		self.fold=new("NumberValue",self.frame,{Name="Expansion",Value=1})
+		self.fold.Changed:Connect(function() self:_flow() end)
+	end
+	move(self.fold,t,{Value=value and 0 or 1})
 	self:_flow()
 end
 
 function Group:_row(opts,height)
 	local y=self.item.height-6
-	local h=height or 62
+	local h=height or self.window.rowHeight
 	self.item.height+=h
 	self.count+=1
 	local r=box(self.frame,opts.Id or ("Row"..self.count),px(0,y),u(1,0,0,h))
 	box(r,"Divider",px(20,0),u(1,-40,0,1),line).BackgroundTransparency=.59
-	local label=text(r,"Label",opts.Label,px(20,0),u(.5,-20,1,0),18,muted,medium)
+	local label=text(r,"Label",opts.Label,px(20,0),u(.5,-20,1,0),self.window.compact and 16 or 18,muted,medium)
 	if opts.Searchable==false then r:SetAttribute("Searchable",false) end
 	local words=type(opts.Keywords)=="table" and table.concat(opts.Keywords," ") or opts.Keywords or ""
 	r:SetAttribute("SearchTerms",(opts.Flag or "").." "..words)
@@ -1372,7 +1597,11 @@ function Layer:Close(reason)
 		table.insert(closed,old)
 	end
 	local top=win.layers[#win.layers]
-	if top then top.root.Visible=true else
+	if top then
+		top.panel.Position=u(.5,-22,.5,0)
+		top.root.Visible=true
+		move(top.panel,win.speed*1.2,{Position=pct(.5,.5)})
+	else
 		win.frame.Interactable=true
 		move(win.scrim,win.speed,{BackgroundTransparency=1})
 	end
@@ -1416,7 +1645,13 @@ function Window:_sheet(title,symbol,w,h,options)
 	layer.body.Position=px(16,64)
 	layer.body.CanvasSize=px(0,h-(options.Footer and 136 or 80))
 	layer:_layout()
-	if self.speed>0 then panel.Position=u(.5,0,.5,10) move(panel,self.speed,{Position=pct(.5,.5)}) end
+	if self.speed>0 then
+		panel.Position=top and u(.5,32,.5,0) or u(.5,0,.5,20)
+		move(panel,self.speed*1.25,{Position=pct(.5,.5)})
+		local target=scale.Scale
+		scale.Scale=target*.96
+		move(scale,self.speed*1.3,{Scale=target},Enum.EasingStyle.Back)
+	end
 	return layer
 end
 
@@ -1543,7 +1778,8 @@ function Window:Menu(opts)
 end
 
 function Group:Button(opts)
-	local row=self:_row({Label="",Id=opts.Id,Searchable=opts.Searchable,Keywords=opts.Keywords},64)
+	local inset=self.window.compact and 6 or 12
+	local row=self:_row({Label="",Id=opts.Id,Searchable=opts.Searchable,Keywords=opts.Keywords},40+2*inset)
 	row:SetAttribute("SearchLabel",opts.Label)
 	local win=self.window
 	local c=attach(self,row,opts)
@@ -1554,7 +1790,7 @@ function Group:Button(opts)
 		if opts.Activated then opts.Activated(c)
 		elseif opts.Items then win:Menu({Title=opts.Label,Items=opts.Items}) end
 	end
-	local main=action(row,"Main",opts.Label,px(18,12),u(1,-36-gap,0,40),opts.Variant or "Primary",win.accent,run)
+	local main=action(row,"Main",opts.Label,px(18,inset),u(1,-36-gap,0,40),opts.Variant or "Primary",win.accent,run)
 	local spinner=box(main,"Busy",u(0,20,.5,0),px(16,16),nil,10)
 	spinner.AnchorPoint,spinner.Visible=center,false
 	local ring=stroke(spinner,white,0,2)
@@ -1566,14 +1802,14 @@ function Group:Button(opts)
 	end
 	win:_bind(refresh)
 	if opts.Items then
-		local arrow=button(row,"More",u(1,-61,0,12),px(43,40),white,10)
+		local arrow=button(row,"More",u(1,-61,0,inset),px(43,40),white,10)
 		icon(arrow,"down",pct(.5,.5),16,muted)
 		stroke(arrow,line,.25)
 		arrow.Activated:Connect(function()
 			if c.enabled and not c.loading then win:Menu({Title=opts.MenuTitle or opts.Label,Items=opts.Items}) end
 		end)
 	elseif side then
-		local second=action(row,"Secondary",side.Label,u(1,-gap-10,0,12),px(gap-8,40),
+		local second=action(row,"Secondary",side.Label,u(1,-gap-10,0,inset),px(gap-8,40),
 			side.Variant or "Secondary",win.accent,function()
 				if c.enabled and not c.loading and side.Activated then side.Activated(c) end
 			end)
@@ -1611,7 +1847,7 @@ function Group:Submenu(opts)
 end
 
 function Group:Checkbox(opts)
-	local row,label=self:_row(opts,52)
+	local row,label=self:_row(opts,self.window.compact and 40 or 52)
 	local b=button(row,"Checkbox",px(0,0),full)
 	label.Size=u(1,-77,1,0)
 	local markBox=box(b,"Box",u(1,-29,.5,0),px(22,22),white,7)
@@ -1679,7 +1915,8 @@ end
 
 local function slider(group,opts,dual)
 	opts=table.clone(opts)
-	local row,caption=group:_row(opts,opts.Height or 84)
+	local tight=group.window.compact
+	local row,caption=group:_row(opts,opts.Height or (tight and 66 or 84))
 	local win=group.window
 	local lo,hi,step=opts.Min or 0,opts.Max or 100,opts.Step or 1
 	local snap=bounds(lo,hi,step)
@@ -1696,16 +1933,16 @@ local function slider(group,opts,dual)
 	opts.Default=opts.Default or (dual and {lo,hi} or lo)
 	local width=dual and 65 or 79
 	local function format(n) return string.format("%.8g",n)..(opts.Unit or "") end
-	caption.Size=u(1,dual and -193 or -123,0,46)
+	caption.Size=u(1,dual and -193 or -123,0,tight and 38 or 46)
 	local entries,thumbs,halos={},{},{}
 	for i=1,count do
 		local x=-18-width-(count-i)*(width+19)
-		local entry=field(row,i==1 and "Value" or "Upper",u(1,x,0,8),px(width,31),"",nil,win,{Compact=true})
+		local entry=field(row,i==1 and "Value" or "Upper",u(1,x,0,tight and 5 or 8),px(width,tight and 28 or 31),"",nil,win,{Compact=true})
 		entry.TextXAlignment,entry.TextSize,entry.Font=Enum.TextXAlignment.Center,16,bold
 		entries[i]=entry
 	end
-	if dual then box(row,"Separator",u(1,-width-32,0,23),px(9,2),line,2) end
-	local area=button(row,"Slider",px(25,36),u(1,-50,1,-40))
+	if dual then box(row,"Separator",u(1,-width-32,0,tight and 19 or 23),px(9,2),line,2) end
+	local area=button(row,"Slider",px(25,tight and 33 or 36),u(1,-50,1,tight and -34 or -40))
 	local track=box(area,"Track",u(0,0,.5,-3.5),u(1,0,0,7),trackColor,9)
 	local fill=box(track,"Fill",px(0,0),full,white,9)
 	local sheen=new("UIGradient",fill,{})
@@ -1906,7 +2143,7 @@ function Group:Stepper(opts)
 end
 
 function Group:Progress(opts)
-	local height=opts.Height or 73
+	local height=opts.Height or (self.window.compact and 56 or 73)
 	local row,title=self:_row(opts,height)
 	title.Size=u(1,-105,0,height-20)
 	local value=text(row,"Value","",u(1,-92,0,0),px(72,height-20),16,ink,bold,Enum.TextXAlignment.Right)
@@ -1959,6 +2196,8 @@ end
 
 function Group:Divider(label)
 	local row,t=self:_row({Label=label or "",Searchable=false},label and 40 or 12)
+	row:SetAttribute("SectionBreak",true)
+	self:_flow()
 	t.Size=u(1,-40,1,0)
 	t.TextSize,t.Font,t.TextColor3=15,bold,subtle
 	return row
@@ -2126,7 +2365,7 @@ function Window:Reveal(result)
 	local target,page=result.Frame,result.Page
 	if not target.Parent or target:GetAttribute("Hidden") then return false end
 	if not self.frame.Visible then self:SetVisible(true) elseif self.mini then self:SetMinimized(false) end
-	if result.Group and result.Group.collapsed then result.Group:Collapse(false) end
+	if result.Group and result.Group.collapsed then result.Group:Collapse(false,true) end
 	page:Select()
 	local visits=self.visits
 	local old=table.find(visits,target)
@@ -2364,7 +2603,7 @@ local function picker(group,opts,multi)
 	local validOptions
 	opts.Options,validOptions=checkedOptions(opts.Options)
 	local win=group.window
-	local row,label=group:_row(opts,opts.Height or 62)
+	local row,label=group:_row(opts,opts.Height or win.rowHeight)
 	local limit=opts.MaxSelected or math.huge
 	assert(not multi or (limit>=1 and (limit==math.huge or limit%1==0)),"Invalid MaxSelected")
 	label.Size=u(.44,-26,1,0)
@@ -3021,7 +3260,7 @@ function Group:ColorPicker(opts)
 end
 
 function Group:Toggle(opts)
-	local r,label=self:_row(opts)
+	local r,label=self:_row(opts,self.window.compact and 42 or 62)
 	local win=self.window
 	local hit=button(r,"Toggle",px(0,0),full,nil,12)
 	label.Size=u(1,opts.Settings and -150 or -92,1,0)
@@ -3110,9 +3349,9 @@ function Group:Input(opts)
 	local limit=opts.MaxLength or 24
 	assert(type(limit)=="number" and limit>=0 and limit%1==0,"Expected a whole MaxLength")
 	local height=opts.MultiLine and math.max(66,opts.Height or 72) or 40
-	local base=stacked and height+42 or 62
+	local base=stacked and height+42 or win.rowHeight
 	local row,label=self:_row(opts,base)
-	local pos=stacked and px(20,33) or u(.44,0,0,11)
+	local pos=stacked and px(20,33) or u(.44,0,0,(base-height)/2)
 	local size=stacked and u(1,-40,0,height) or u(.56,-18,0,height)
 	local count
 	if stacked then
@@ -3122,7 +3361,7 @@ function Group:Input(opts)
 			count=text(row,"Count","",u(1,-100,0,0),px(79,31),15,subtle,medium,Enum.TextXAlignment.Right)
 		end
 	else
-		label.Size=u(.44,-26,0,62)
+		label.Size=u(.44,-26,0,base)
 	end
 	local input,view=field(row,"Input",pos,size,opts.Placeholder,"",win,opts)
 	local errorLine=text(row,"Error","",px(21,base-6),u(1,-42,0,24),15,danger)
@@ -3241,11 +3480,11 @@ function Group:Colors(opts)
 		if width<1 then return end
 		local inline=width-#chips*36>=123
 		local columns=inline and #chips or math.max(1,math.floor((width-36)/36))
-		local h=inline and 62 or 45+40*math.ceil(#chips/columns)
+		local h=inline and win.rowHeight or 45+40*math.ceil(#chips/columns)
 		label.Size=inline and u(1,-#chips*36-42,1,0) or u(1,-40,0,36)
 		for i,item in ipairs(chips) do
 			local x=inline and width-36-(#chips-i)*36 or 36+((i-1)%columns)*36
-			local y=inline and 31 or 56+math.floor((i-1)/columns)*40
+			local y=inline and h/2 or 56+math.floor((i-1)/columns)*40
 			item.hit.Position=px(x,y)
 		end
 		if r.Size.Y.Offset~=h then r.Size=u(1,0,0,h) self:_flow() end
@@ -3254,6 +3493,517 @@ function Group:Colors(opts)
 	arrange()
 	draw(c:Get(),true)
 	return c
+end
+
+-- Compound controls use the same value, flag, search and lifecycle paths as sliders.
+local function active(c)
+	local group=c.group
+	local win=group.window
+	return c.enabled and c.visible and not group.collapsed and not win.dead and not win.mini
+		and win.frame.Visible and group.page==win.current and not win.slide and not win.popup and #win.layers==0
+end
+
+function Group:Rating(opts)
+	opts=table.clone(opts)
+	opts.Default=opts.Default or 0
+	assert(finite(opts.Default),"Rating needs a number")
+	local win=self.window
+	local row,label=self:_row(opts,win.compact and 82 or 90)
+	label.Size=u(1,-110,0,38)
+	local count=text(row,"Score","",u(1,-90,0,0),px(70,38),16,muted,bold,Enum.TextXAlignment.Right)
+	local strip=box(row,"Stars",px(18,36),u(1,-36,0,40))
+	local stars={}
+	local c,preview
+	local function paint(n,initial)
+		local t=initial and 0 or win.speed*.8
+		count.Text=n.." / 5"
+		for i,star in ipairs(stars) do
+			local selected=i<=n
+			local col=win.accent
+			star.tint(selected and col:Lerp(ink,.15) or subtle)
+			move(star.btn,t,{BackgroundColor3=selected and col:Lerp(white,.79) or glass})
+		end
+	end
+	for i=1,5 do
+		local b=button(strip,"Star"..i,u((i-1)/5,2,0,0),u(.2,-4,1,0),glass,11)
+		local symbol,tint=icon(b,"star",pct(.5,.5),22,muted)
+		feedback(b,symbol)
+		stars[i]={btn=b,tint=tint}
+		b.MouseEnter:Connect(function()
+			if active(c) then preview=i paint(i) end
+		end)
+		b.MouseLeave:Connect(function()
+			if preview==i then preview=nil paint(c:Get()) end
+		end)
+		b.Activated:Connect(function()
+			if active(c) then c:Set(c:Get()==i and 0 or i) end
+		end)
+	end
+	c=control(self,row,opts,paint,function(n) return math.clamp(math.round(n),0,5) end)
+	c._deactivate=function() preview=nil paint(c:Get(),true) end
+	win:_bind(function() paint(c:Get(),true) end)
+	return c
+end
+
+-- Holding changes only the progress bar. Release, loss of focus, or navigation
+-- disarms the pending action. Reduced motion never shortens the required hold.
+function Group:HoldButton(opts)
+	local win=self.window
+	local duration=opts.Duration or 1
+	assert(type(duration)=="number" and duration>=.25 and duration<=30,"Duration must be 0.25..30")
+	local row,label=self:_row(opts,win.compact and 56 or 70)
+	label.Visible=false
+	local c=attach(self,row,opts)
+	local btn=button(row,"Hold",px(18,win.compact and 6 or 12),u(1,-36,1,win.compact and -12 or -24),white,12)
+	local fill=box(btn,"Fill",px(0,0),pct(0,1),white,12)
+	local title=text(btn,"Caption",opts.Label,px(5,0),u(1,-10,1,0),17,ink,bold,Enum.TextXAlignment.Center)
+	local edge=stroke(btn,line,.34)
+	local watch,focus,track
+	local function colors()
+		local color=opts.Danger and danger or win.accent
+		btn.BackgroundColor3=color:Lerp(white,.91)
+		fill.BackgroundColor3=color:Lerp(white,.63)
+		edge.Color=color:Lerp(white,.52)
+		title.TextColor3=color:Lerp(ink,.36)
+	end
+	win:_bind(colors)
+	function c:Cancel()
+		if win.holding==self then win.holding=nil end
+		self.pending=nil
+		if watch then watch:Disconnect() watch=nil end
+		if focus then focus:Disconnect() focus=nil end
+		if track then track:Cancel() track=nil end
+		title.Text=label.Text
+		move(fill,win.speed*.8,{Size=pct(0,1)})
+	end
+	function c:SetLabel(v)
+		label.Text=v
+		if not self.pending then title.Text=v end
+		return self
+	end
+	c._deactivate=c.Cancel
+	local function begin(io)
+		if not active(c) or c.pending then return end
+		if win.holding then win.holding:Cancel() end
+		win.holding=c
+		c.pending=io
+		title.Text=opts.HoldingText or "按住以确认"
+		move(fill,0,{Size=pct(0,1)})
+		if win.speed>0 then track=move(fill,duration,{Size=full},Enum.EasingStyle.Linear) end
+		focus=UserInputService.WindowFocusReleased:Connect(function() c:Cancel() end)
+		watch=io.Changed:Connect(function()
+			local state=io.UserInputState
+			local p,o,s=io.Position,btn.AbsolutePosition,btn.AbsoluteSize
+			if state==Enum.UserInputState.End or state==Enum.UserInputState.Cancel
+				or (io.UserInputType==Enum.UserInputType.Touch and
+					(p.X<o.X or p.Y<o.Y or p.X>o.X+s.X or p.Y>o.Y+s.Y)) then c:Cancel() end
+		end)
+		task.delay(duration,function()
+			if c.pending~=io then return end
+			local commit=active(c) and io.UserInputState~=Enum.UserInputState.End
+				and io.UserInputState~=Enum.UserInputState.Cancel
+			c:Cancel()
+			if commit and opts.Activated then opts.Activated(c) end
+		end)
+	end
+	btn.InputBegan:Connect(function(io)
+		if io.UserInputType==Enum.UserInputType.MouseButton1 or io.UserInputType==Enum.UserInputType.Touch
+			or io.KeyCode==Enum.KeyCode.ButtonA or io.KeyCode==Enum.KeyCode.Return then begin(io) end
+	end)
+	btn.MouseLeave:Connect(function() if c.pending then c:Cancel() end end)
+	btn.SelectionLost:Connect(function() if c.pending then c:Cancel() end end)
+	btn.Destroying:Connect(function() if c.pending then c:Cancel() end end)
+	return c
+end
+
+function Group:Banner(opts)
+	local row,label=self:_row(opts,opts.Height or (self.window.compact and 86 or 98))
+	local c=attach(self,row,opts)
+	local panel=box(row,"Banner",px(16,10),u(1,-32,1,-20),white,13)
+	local title=text(panel,"Heading","",px(44,7),u(1,-86,0,24),17,ink,bold)
+	local body=wrap(panel,"Body","",px(44,31),u(1,-53,1,-37),15,muted)
+	body.TextYAlignment=Enum.TextYAlignment.Top
+	label.Visible=false
+	if opts.Dismissible~=false then
+		local close=button(panel,"Close",u(1,-36,0,0),px(36,36))
+		icon(close,"close",pct(.5,.5),15,muted)
+		close.Activated:Connect(function()
+			if active(c) then
+				c:SetVisible(false)
+				if opts.Dismissed then opts.Dismissed(c) end
+			end
+		end)
+	end
+	function c:SetLabel(v) label.Text=v title.Text=v return self end
+	function c:Set(heading,message,kind)
+		local style=kinds[kind or opts.Type or opts.Kind] or kinds.info
+		self:SetLabel(heading)
+		panel.BackgroundColor3=style[1]:Lerp(white,.89)
+		body.Text=message or ""
+		if self.symbol then self.symbol:Destroy() end
+		self.symbol=icon(panel,style[2],px(23,20),21,style[1])
+		title.TextColor3=style[1]:Lerp(ink,.3)
+		return self
+	end
+	return c:Set(opts.Label,opts.Text,opts.Kind)
+end
+
+local function checkList(values,limit)
+	assert(type(values)=="table" and #values<=limit,"Selection limit exceeded")
+	local n=0
+	for i in pairs(values) do
+		assert(type(i)=="number" and i%1==0 and i>=1 and i<=#values,"Array expected")
+		n+=1
+	end
+	assert(n==#values,"Sparse array")
+end
+
+function Group:Tags(opts)
+	opts=table.clone(opts)
+	opts.Default=opts.Default or {}
+	local limit,length=opts.MaxTags or 8,opts.MaxLength or 20
+	assert(finite(limit) and limit%1==0 and limit>=1 and limit<=100 and finite(length) and length%1==0 and length>0,"Invalid tag limit")
+	local win=self.window
+	local row,label=self:_row(opts,84)
+	label.Size=u(1,-94,0,34)
+	local count=text(row,"Count","",u(1,-81,0,0),px(61,34),15,subtle,medium,Enum.TextXAlignment.Right)
+	local entry,view=field(row,"Tag",px(18,34),u(1,-82,0,37),opts.Placeholder or "输入标签","",win)
+	local add=button(row,"Add",u(1,-56,0,34),px(38,37),white,11)
+	local plus,tint=icon(add,"plus",pct(.5,.5),19,white)
+	feedback(add,plus)
+	local errorLine=text(row,"Error","",px(19,73),u(1,-38,0,22),14,danger)
+	errorLine.Visible=false
+	local chips,c={},nil
+	local function layout()
+		local y=errorLine.Visible and 99 or 78
+		local width=row.AbsoluteSize.X/win.scale.Scale
+		local n=math.max(2,math.floor((width-28)/125))
+		for i,chip in ipairs(chips) do
+			chip.Position=u(((i-1)%n)/n,18-30*((i-1)%n)/n,0,y+math.floor((i-1)/n)*36)
+			chip.Size=u(1/n,-30/n-6,0,31)
+		end
+		local h=y+math.ceil(#chips/n)*36+5
+		if row.Size.Y.Offset~=h then
+			row.Size=u(row.Size.X.Scale,0,0,h)
+			self:_flow()
+		end
+	end
+	local function message(s)
+		errorLine.Text,errorLine.Visible=s or "",s~=nil
+		view:Paint(s~=nil)
+		layout()
+	end
+	local function paint(values)
+		count.Text=#values.." / "..limit
+		for i=#chips,#values+1,-1 do table.remove(chips):Destroy() end
+		for i,v in ipairs(values) do
+			local chip=chips[i]
+			if not chip then
+				chip=button(row,"Chip"..i,px(0,0),px(1,31),white,10)
+				local root=icon(chip,"close",u(1,-16,.5,0),13,muted)
+				root.Name="Remove"
+				text(chip,"Title","",px(10,0),u(1,-38,1,0),15,ink,medium)
+				chip.Activated:Connect(function() if active(c) then c:Remove(chip.Title.Text) end end)
+				chips[i]=chip
+			end
+			chip.Title.Text=v
+			chip.BackgroundColor3=win.accent:Lerp(white,.84)
+			chip.Title.TextColor3=win.accent:Lerp(ink,.55)
+		end
+		message(nil)
+	end
+	local function validate(v)
+		if type(v)~="string" or not utf8.len(v) then return nil,"标签格式无效" end
+		local s=v:match("^%s*(.-)%s*$")
+		if s=="" then return nil,"请填写标签" end
+		if s:find("%c") or select(3,limitText(s,length)) then return nil,"请使用 "..length.." 字以内的单行文字" end
+		return s
+	end
+	c=control(self,row,opts,paint,function(values)
+		checkList(values,limit)
+		local result={}
+		for _,v in ipairs(values) do
+			local s=assert(validate(v))
+			assert(not table.find(result,s),"Duplicate tag")
+			table.insert(result,s)
+		end
+		return result
+	end)
+	c.TextBox=entry
+	function c:Add(v)
+		local s,err=validate(v)
+		if not s then return false,err end
+		local values=self:Get()
+		if table.find(values,s) then return false,"标签已存在" end
+		if #values>=limit then return false,"最多添加 "..limit.." 个标签" end
+		table.insert(values,s)
+		self:Set(values)
+		return true
+	end
+	function c:Remove(s)
+		local values=self:Get()
+		local i=table.find(values,s)
+		if not i then return false end
+		table.remove(values,i)
+		self:Set(values)
+		return true
+	end
+	local function submit()
+		if not active(c) then return end
+		local ok,err=c:Add(entry.Text)
+		if ok then entry.Text="" else message(err) end
+	end
+	add.Activated:Connect(submit)
+	entry.FocusLost:Connect(function(enter) if enter then submit() end end)
+	entry:GetPropertyChangedSignal("Text"):Connect(function() if errorLine.Visible then message(nil) end end)
+	row:GetPropertyChangedSignal("AbsoluteSize"):Connect(layout)
+	win:_bind(function(col)
+		add.BackgroundColor3=col
+		tint(readable(col))
+		paint(c:Get())
+	end)
+	function c:_deactivate()
+		if entry:IsFocused() then entry:ReleaseFocus() end
+	end
+	return c
+end
+
+function Group:ListBox(opts)
+	opts=table.clone(opts)
+	local win=self.window
+	local entries,valid=checkedOptions(opts.Options)
+	local multi=opts.Multi==true
+	local limit=opts.MaxSelected or math.huge
+	local capacity=opts.Rows or 4
+	assert(finite(capacity) and capacity%1==0 and capacity>=2 and capacity<=12,"Rows must be 2..12")
+	assert(limit==math.huge or (finite(limit) and limit>=1 and limit%1==0),"Invalid MaxSelected")
+	opts.Default=opts.Default or (multi and {} or entries[1])
+	assert((multi and type(opts.Default)=="table") or (not multi and type(opts.Default)=="string"),"Invalid default selection")
+	local top=opts.Search==false and 37 or 80
+	local pitch=win.compact and 36 or 43
+	local row,label=self:_row(opts,top+pitch*capacity+12)
+	label.Size=u(1,-121,0,36)
+	local count=text(row,"Count","",u(1,-110,0,0),px(90,36),15,subtle,medium,Enum.TextXAlignment.Right)
+	local search
+	if opts.Search~=false then search=field(row,"Query",px(17,36),u(1,-34,0,36),"筛选选项","",win,{Icon="search"}) end
+	local list=scroll(row,"List")
+	list.Position,list.Size=px(14,top),u(1,-28,0,pitch*capacity)
+	local empty=text(row,"Empty","没有匹配项",px(18,top),u(1,-36,0,pitch*capacity),16,subtle,medium,Enum.TextXAlignment.Center)
+	local filtered,pool,c={},nil,nil
+	local function create(slot)
+		local b=button(list,"Choice",px(0,0),u(1,-9,0,pitch-3),glass,10)
+		local tick=box(b,"Tick",u(1,-21,.5,0),px(18,18),white,multi and 6 or 10)
+		tick.AnchorPoint=center
+		stroke(tick,line,.18)
+		local check,tint=icon(tick,"check",pct(.5,.5),14,white)
+		slot.tint=tint
+		text(b,"Title","",px(12,0),u(1,-52,1,0),16,ink)
+		b.Activated:Connect(function()
+			if slot.rank and active(c) then c:Choose(filtered[slot.rank]) end
+		end)
+		feedback(b,tick)
+		hover(b,.24)
+		return b
+	end
+	local function bind(slot,rank)
+		local b=slot.node
+		local name=filtered[rank]
+		local value=c.value
+		local chosen=multi and table.find(value,name)~=nil or value==name
+		local color=win.accent
+		b.Name="Choice"..rank
+		b.Title.Text=name
+		b.Title.TextColor3=chosen and color:Lerp(ink,.42) or muted
+		b.Title.Font=chosen and bold or medium
+		b.BackgroundColor3=chosen and color:Lerp(white,.84) or glass
+		b.Tick.BackgroundColor3=chosen and color or white
+		b.Tick.UIStroke.Enabled=not chosen
+		b.Tick.Icon.Visible=chosen
+		slot.tint(readable(color))
+		b.Interactable=chosen or not multi or #value<limit
+		b.Title.TextTransparency=b.Interactable and 0 or .52
+	end
+	pool=listPool(list,pitch,function() return win.scale.Scale end,create,bind,capacity+4)
+	local function refresh(reset)
+		if not c then return end
+		if reset then
+			local query=search and search.Text:lower() or ""
+			table.clear(filtered)
+			for _,name in ipairs(entries) do
+				if name:lower():find(query,1,true) then table.insert(filtered,name) end
+			end
+		end
+		count.Text=multi and (#c.value.." / "..math.min(limit,#entries)) or (#filtered.." 项")
+		empty.Visible=#filtered==0
+		pool:Set(#filtered,reset and 0 or list.CanvasPosition.Y)
+	end
+	c=control(self,row,opts,function() refresh(false) end,function(values)
+		if not multi then assert(valid[values],"Unknown choice") return values end
+		checkList(values,limit)
+		local seen={}
+		for _,name in ipairs(values) do
+			assert(valid[name] and not seen[name],"Unknown or duplicate choice")
+			seen[name]=true
+		end
+		return values
+	end)
+	function c:Choose(name)
+		if not valid[name] then return false end
+		if not multi then self:Set(name) return true end
+		local values=self:Get()
+		local index=table.find(values,name)
+		if index then table.remove(values,index)
+		elseif #values>=limit then return false
+		else table.insert(values,name) end
+		self:Set(values)
+		return true
+	end
+	function c:SetOptions(options)
+		entries,valid=checkedOptions(options)
+		local function keep(v)
+			if not multi then return valid[v] and v or entries[1] end
+			local values={}
+			for _,key in ipairs(v) do if valid[key] then table.insert(values,key) end end
+			return values
+		end
+		self.default=keep(self.default)
+		self:Set(keep(self:Get()))
+		refresh(true)
+		return self
+	end
+	function c:Search(query)
+		if not search then return false end
+		search.Text=query
+		refresh(true)
+		return true
+	end
+	function c:_deactivate()
+		if search and search:IsFocused() then search:ReleaseFocus() end
+	end
+	if search then search:GetPropertyChangedSignal("Text"):Connect(function() refresh(true) end) end
+	win.scale:GetPropertyChangedSignal("Scale"):Connect(function() refresh(false) end)
+	win:_bind(function() refresh(false) end)
+	refresh(true)
+	if not multi then pool:Reveal(table.find(entries,c.value)) end
+	return c
+end
+
+-- Paginated data stays outside the settings snapshot. Sorting permutes
+-- original indices only, so callbacks can identify the same row after sorting.
+function Group:Table(opts)
+	local cols=opts.Columns
+	local n=#cols
+	local size=opts.PageSize or 5
+	assert(n>=2 and n<=4 and finite(size) and size%1==0 and size>=1 and size<=12,"Expected 2..4 columns, 1..12 rows")
+	local win=self.window
+	local pitch=win.compact and 35 or 42
+	local row,label=self:_row(opts,122+size*pitch)
+	local c=attach(self,row,opts)
+	label.Size=u(1,-110,0,37)
+	local count=text(row,"Count","",u(1,-94,0,0),px(75,37),15,subtle,medium,Enum.TextXAlignment.Right)
+	local head=box(row,"Head",px(15,37),u(1,-30,0,36),glass,10)
+	local area=box(row,"Data",px(15,75),u(1,-30,0,pitch*size))
+	local empty=text(area,"Empty",opts.EmptyText or "暂无数据",px(0,0),full,16,subtle,medium,Enum.TextXAlignment.Center)
+	local footer=box(row,"Pages",u(0,16,1,-44),u(1,-32,0,36))
+	local page=text(footer,"Number","",px(5,0),u(1,-96,1,0),15,muted,bold)
+	local buttons,headers={},{}
+	local data,order={},{}
+	local current,total=1,1
+	local key,desc=nil,false
+	for j,name in ipairs(cols) do
+		local b=button(head,"Column"..j,pct((j-1)/n,0),pct(1/n,1))
+		local arrow,tint=icon(b,"down",u(1,-12,.5,0),13,muted)
+		local cap=text(b,"Title",name,px(9,0),u(1,-12,1,0),15,muted,bold)
+		b.Activated:Connect(function() if active(c) then c:Sort(j,key==j and not desc) end end)
+		headers[j]={arrow=arrow,tint=tint,cap=cap}
+	end
+	for i=1,size do
+		local b=button(area,"Row"..i,px(0,(i-1)*pitch),u(1,0,0,pitch-1),glass,8)
+		b.BackgroundTransparency=i%2==0 and .38 or 1
+		for j=1,n do
+			text(b,"Cell"..j,"",u((j-1)/n,9,0,0),u(1/n,-14,1,0),15,j==1 and ink or muted,j==1 and medium or regular)
+		end
+		if opts.Activated then
+			hover(b,.1)
+			b.Activated:Connect(function()
+				local index=order[(current-1)*size+i]
+				if index and active(c) then opts.Activated(table.clone(data[index]),index) end
+			end)
+		else b.Selectable=false end
+		buttons[i]=b
+	end
+	local function nav(d,id,symbol)
+		local b=button(footer,id,u(1,d<0 and -82 or -38,0,0),px(38,36),white,10)
+		local glyph,tint=icon(b,symbol,pct(.5,.5),16,muted)
+		feedback(b,glyph)
+		b.Activated:Connect(function() if active(c) then c:SetPage(current+d) end end)
+		return function(enabled)
+			b.Interactable=enabled
+			tint(enabled and win.accent:Lerp(ink,.25) or line)
+		end
+	end
+	local prev,nextPage=nav(-1,"Previous","left"),nav(1,"Next","right")
+	local function draw()
+		total=math.max(1,math.ceil(#data/size))
+		current=math.clamp(current,1,total)
+		empty.Visible=#data==0
+		count.Text=#data.." 条"
+		page.Text=current.." / "..total
+		prev(current>1)
+		nextPage(current<total)
+		for j,h in ipairs(headers) do
+			h.arrow.Visible=j==key
+			h.tint(win.accent)
+			h.cap.Size=u(1,j==key and -27 or -12,1,0)
+			h.cap.TextColor3=j==key and win.accent:Lerp(ink,.4) or muted
+			move(h.arrow,win.speed,{Rotation=desc and 0 or 180})
+		end
+		for i,b in ipairs(buttons) do
+			local index=order[(current-1)*size+i]
+			b.Visible=index~=nil
+			if index then
+				for j=1,n do b["Cell"..j].Text=tostring(data[index][j]) end
+			end
+		end
+	end
+	function c:GetPage() return current,total end
+	function c:SetPage(p)
+		assert(finite(p),"Page number required")
+		current=math.floor(p)
+		draw()
+		return self
+	end
+	function c:Sort(j,descending)
+		assert(j==nil or headers[j],"Invalid column")
+		key,desc=j,descending==true
+		table.sort(order,function(a,b)
+			if not j then return a<b end
+			local x,y=data[a][j],data[b][j]
+			if type(x)~=type(y) then return type(x)<type(y) end
+			if x==y then return a<b end
+			if desc then return x>y end
+			return x<y
+		end)
+		return self:SetPage(1)
+	end
+	function c:SetRows(rows)
+		local values,ids={},{}
+		checkList(rows,math.huge)
+		for i,record in ipairs(rows) do
+			assert(type(record)=="table" and #record==n,"Table row size mismatch")
+			local cells={}
+			for j=1,n do
+				local v=record[j]
+				assert(type(v)=="string" or finite(v),"Expected text or numeric cell")
+				cells[j]=v
+			end
+			values[i],ids[i]=cells,i
+		end
+		data,order=values,ids
+		return self:Sort(key,desc)
+	end
+	win:_bind(draw)
+	return c:SetRows(opts.Rows or {})
 end
 
 function Page:Actions(list)
@@ -3284,6 +4034,6 @@ function Page:Actions(list)
 	return result
 end
 
-UI.Version="1.3.0"
+UI.Version="1.4.0"
 UI.Icon=icon
 return UI

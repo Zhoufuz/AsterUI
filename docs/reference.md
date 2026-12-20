@@ -8,6 +8,9 @@
 | `page:Group(title, icon, opts)` | 桌面双列，竖屏单列。支持 `Collapsible`、`Collapsed`、`group:Collapse(bool)`。 |
 | `page:Custom(height)` | 返回可放置自定义内容的 Frame。 |
 | `page:Actions(list)` | 页脚左右两个操作，右侧按钮设置 `Primary=true`。 |
+| [`Tags`、`ListBox`](compact.md) | 自由输入标签、常驻单选或多选列表。支持数量限制、筛选和配置保存。 |
+| [`Rating`、`HoldButton`](compact.md) | 五星评分和长按确认。提前松开、移出或切页会取消长按。 |
+| [`Banner`、`Table`](compact.md) | 可关闭的行内提示和支持排序、分页的表格。 |
 | [`Button`、`Submenu`](buttons.md) | 配置 Activated、Secondary 或 Items。支持子菜单和加载状态。 |
 | [`Keybind`](keybinds.md) | WindowToggle 用于显隐窗口，Target 用于切换布尔控件。 |
 | `Toggle`、`Checkbox` | 布尔值。Toggle 支持内联 Keybind 与 Settings。 |
