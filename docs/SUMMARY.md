@@ -5,6 +5,7 @@
 * [窗口与挂载](window.md)
   * [标签与查找](navigation.md)
   * [按键绑定](keybinds.md)
+  * [悬浮组件与富文本](hud.md)
 * [组件速查](reference.md)
   * [紧凑布局与交互控件](compact.md)
   * [按钮、菜单与弹窗](buttons.md)

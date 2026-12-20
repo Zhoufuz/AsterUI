@@ -10,6 +10,10 @@
 
 ## 控件预览
 
+**1.5** 新增可拖动的水印、快捷键面板和快捷按钮。最小化时关闭整屏背景，浮标可以拖动。标题、控件、通知和输入框支持[富文本与颜色标签](docs/hud.md)。
+
+[![Aster UI 悬浮组件](docs/screenshots/Aster-HUD.jpg)](docs/hud.md)
+
 [![紧凑布局中，长分组的末尾四个控件自动排到短列下方](docs/screenshots/Aster-Density.jpg)](docs/compact.md)
 
 **1.4** 支持滑动切页和双列自动排版。短列优先接收后续分组，长分组还可以拆出完整的控件续排。查看[布局设置和六个新控件](docs/compact.md)。

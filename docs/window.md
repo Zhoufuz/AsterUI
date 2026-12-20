@@ -63,9 +63,10 @@ local win = ui.new({
 
 | 方法 | 行为 |
 | --- | --- |
-| `win:SetVisible(false)` | 隐藏窗口，保留浮动入口和显隐快捷键 |
+| `win:SetVisible(false)` | 隐藏窗口和整屏背景，保留可拖动的浮标和显隐快捷键 |
 | `win:Toggle()` | 切换显隐，最小化时恢复窗口 |
-| `win:SetMinimized(true)` | 收起内容，保留标题栏 |
+| `win:SetMinimized(true)` | 收起内容，关闭整屏背景，保留可拖动的标题栏 |
+| `win:ResetHUD()` | 恢复浮标、水印、快捷键面板和快捷按钮的默认位置，详见[悬浮组件](hud.md) |
 | `win:Center()` | 将窗口移回屏幕中央 |
 | `win:SetAccent(color)` | 更换强调色 |
 | `win:SetGlass(0.8)` | 设置窗口不透明度 |

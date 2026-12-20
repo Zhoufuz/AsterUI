@@ -1,4 +1,4 @@
--- Aster UI · v1.4 · Client ModuleScript
+-- Aster UI · v1.5 · Client ModuleScript
 -- In Roblox Studio, require ReplicatedStorage.AsterUI from a LocalScript.
 local TweenService = game:GetService("TweenService")
 local Players = game:GetService("Players")
@@ -15,8 +15,38 @@ local defaultAccent=hex("467B76")
 local white, black = rgb(255,255,255), rgb(0,0,0)
 local regular, medium, bold = Enum.Font.BuilderSans, Enum.Font.BuilderSansMedium, Enum.Font.BuilderSansBold
 
+-- Only normalize the color function inside a correctly assigned font attribute.
+local function rich(s)
+	if type(s)~="string" or not s:find("rbg(",1,true) then return s end
+	return (s:gsub('(<font%s+[^>]-color%s*=%s*[\'"])rbg%(','%1rgb('))
+end
+
+local entities={amp="&",lt="<",gt=">",quot='"',apos="'"}
+local tags={font=true,stroke=true,b=true,i=true,u=true,s=true,br=true,uc=true,sc=true,uppercase=true,smallcaps=true}
+local function plain(s)
+	if not s:find("[<&]") then return s end
+	local value=rich(s):gsub("<(/?)(%a+)([^>]*)>",function(_,name,rest)
+		if tags[name] and (rest=="" or rest:match("^[%s/]")) then return name=="br" and "\n" or "" end
+	end)
+	return (value:gsub("&(%a+);",entities))
+end
+
+function UI.Escape(value)
+	return (tostring(value):gsub("&","&amp;"):gsub("<","&lt;"):gsub(">","&gt;"))
+end
+UI.PlainText=plain
+UI.NormalizeRichText=rich
+
 local function new(class, parent, props)
 	local o = Instance.new(class)
+	if class=="TextLabel" or class=="TextButton" then
+		o.RichText=true
+		props.Text=rich(props.Text)
+		o:GetPropertyChangedSignal("Text"):Connect(function()
+			local value=rich(o.Text)
+			if value~=o.Text then o.Text=value end
+		end)
+	end
 	for k,v in pairs(props) do o[k] = v end
 	o.Parent = parent
 	return o
@@ -106,6 +136,10 @@ end
 
 -- Small line icons in local 24 by 24 coordinates. No image IDs or HTTP calls.
 local paths = {
+	person={{12,7.5,4},{4,21,4,19,6,16,9,15,15,15,18,16,20,19,20,21}},
+	clock={{12,12,9},{12,6,12,12,16,14}},
+	ping={{4,19,4,16},{9,19,9,12},{14,19,14,8},{19,19,19,4}},
+	pulse={{2,13,7,13,10,5,14,19,17,11,22,11}},
 	star={{12,2,15,8.5,22,9.5,17,14.5,18.2,21.5,12,18.1,5.8,21.5,7,14.5,2,9.5,9,8.5,12,2}},
 	table={{3,4,21,4,21,20,3,20,3,4},{3,10,21,10},{3,15,21,15},{10,10,10,20}},
 	edit={{4,16,16,4,20,8,8,20,3,21,4,16},{13,7,17,11}},
@@ -205,6 +239,7 @@ function Window:SetAccent(c)
 	if self.popupOwner then self:_dismissPopup() end
 	self.accent=c
 	for _,fn in ipairs(self.paints) do fn(c) end
+	self:_refreshHUD()
 end
 
 function Window:SetMotion(enabled)
@@ -259,21 +294,34 @@ end
 
 function Window:SetShadow(enabled)
 	self.shadowEnabled=enabled
-	for _,o in ipairs(self.shadows) do o.Visible=enabled end
+	for _,o in ipairs(self.shadows) do o.Visible=enabled and self.frame.Visible end
 end
 
 function Window:SetMinimized(mini)
 	self:_dismiss()
 	local changed=self.mini~=(mini==true)
+	if changed then
+		if mini then
+			self.expandedOffset=self.offset
+			self.offset=self.miniOffset or self.offset
+		else
+			self.miniOffset=self.offset
+			self.offset=self.expandedOffset or Vector2.zero
+		end
+	end
 	self.mini=mini==true
+	-- The minimized header and HUD live in the foreground ScreenGui only.
+	self.backGui.Enabled=self.frame.Visible and not self.mini
+	self.frame.ZIndex=self.mini and 7 or 1
+	self.dragArea.Size=u(1,self.mini and -98 or -137,1,0)
 	self:_layout(changed and self.frame.Visible)
+	self:_refreshHUD()
 end
 
 function Window:SetVisible(visible)
-	self:_dismiss()
+	if not visible then self:_dismiss() end
 	self.frame.Visible=visible
 	self.launcher.Visible=not visible
-	self.backGui.Enabled=visible
 	if visible then
 		self:SetMinimized(false)
 		if self.speed>0 then
@@ -282,7 +330,9 @@ function Window:SetVisible(visible)
 			move(self.scale,.24,{Scale=target},Enum.EasingStyle.Back)
 		end
 	else
+		self.backGui.Enabled=false
 		self:_settlePages()
+		self:_refreshHUD()
 		pulse(self.launcher,self,true)
 	end
 end
@@ -390,14 +440,23 @@ function Window:_placeNotices()
 	local zoom=math.clamp(size.X/965,.85,1)
 	if size.X<600 then zoom=.94 end
 	self.toastScale.Scale=zoom
-	local limit=math.clamp(math.floor((size.Y-18)/(84*zoom)),1,math.min(3,self.maxNotices))
+	local top=12
+	local wm=self.watermark
+	if not self.bottomNotice and wm and wm.Frame.Visible then
+		local pos=wm.Frame.Position
+		local dim=wm.Frame.Size
+		if pos.X.Offset+dim.X.Offset>size.X-335 and pos.Y.Offset<64 and size.Y>165 then
+			top=pos.Y.Offset+dim.Y.Offset+9
+		end
+	end
+	local limit=math.clamp(math.floor((size.Y-top-6)/(84*zoom)),1,math.min(3,self.maxNotices))
 	if size.X<600 or size.Y<420 then limit=math.min(limit,2) end
 	-- Fit the toast column beside a centered panel whenever there is room.
 	local gutter=((size.X-self.frame.AbsoluteSize.X)/2-24)/zoom
 	local width=gutter>=224 and math.min(316,math.floor(gutter)) or math.clamp(size.X-24,140,284)
 	self.tray.Size=px(width,math.min(limit,#self.queue)*84)
 	self.tray.AnchorPoint=Vector2.new(1,self.bottomNotice and 1 or 0)
-	self.tray.Position=u(1,-12,self.bottomNotice and 1 or 0,self.bottomNotice and -4 or 12)
+	self.tray.Position=u(1,-12,self.bottomNotice and 1 or 0,self.bottomNotice and -4 or top)
 	for i,item in ipairs(self.queue) do
 		if i>limit then
 			if not item.card then break end
@@ -600,7 +659,10 @@ function Window:_layout(animate)
 		page.body.Visible=page==self.current and not self.mini
 		page:_arrange(w-2*pad)
 	end
-	if not self.lastView or self.lastView~=size then self.offset=Vector2.zero self.lastView=size end
+	if self.lastView~=size then
+		self.lastView=size
+		self:_refreshHUD()
+	end
 	self:_position(self.offset)
 end
 
@@ -657,6 +719,7 @@ function UI.new(config)
 	self.headerHeight=self.compact and 44 or 60
 	self.rowHeight=self.compact and 50 or 62
 	self.mini=false
+	self.bindings,self.floats={},{}
 	self:SetMotion(config.Motion~=false)
 	local container=mountScreens(self.gui,self.backGui,config.Parent)
 	self.keys=new("InputContext",self.gui,{Name="AsterKeys",Enabled=true,Priority=1150,Sink=false})
@@ -669,6 +732,10 @@ function UI.new(config)
 		released:Disconnect()
 		blurred:Disconnect()
 		self.dead=true
+		for _,widget in ipairs(self.floats) do
+			if widget.tick then widget.tick:Disconnect() widget.tick=nil end
+			widget.dead=true
+		end
 		self:_dismissPopup()
 		self:ClearNotifications()
 		self.backGui:Destroy()
@@ -704,13 +771,15 @@ function UI.new(config)
 	win:GetPropertyChangedSignal("Visible"):Connect(syncShadows)
 	self.title=box(win,"Header",px(0,0),u(1,0,0,80))
 	local drag=box(self.title,"DragArea",px(0,0),u(1,-137,1,0))
+	self.dragArea=drag
+	drag.ZIndex=2
 	self.detector=new("UIDragDetector",drag,{ResponseStyle=Enum.UIDragDetectorResponseStyle.CustomOffset})
 	local start,origin
 	self.detector.DragStart:Connect(function(at) start,origin=at,self.offset end)
 	self.detector.DragContinue:Connect(function(at) if start then self:_position(origin+at-start) end end)
 	local logo,paintLogo=mark(self.title,u(0,36,.5,0),28)
 	self.logo=logo
-	self.brand=text(self.title,"Brand",config.Title or "Aster",px(63,0),px(110,80),25,ink,bold)
+	self.brand=text(self.title,"Brand",config.Title or "Aster",px(63,0),u(0,110,1,0),25,ink,bold)
 	self.nav=scroll(win,"Tabs")
 	self.nav.AnchorPoint=center
 	self.nav.BackgroundColor3,self.nav.BackgroundTransparency=hex("819A9D"),.83
@@ -756,10 +825,10 @@ function UI.new(config)
 	self.collapse=windowButton("Minimize","minus",-76,function() self:SetMinimized(not self.mini) end)
 	windowButton("Close","close",-35,function() self:SetVisible(false) end)
 	self.launcher=button(self.safe,"Launcher",u(.5,0,0,12),px(48,48),glass,17)
-	self.launcher.AnchorPoint,self.launcher.Visible=Vector2.new(.5,0),false
+	self.launcher.Visible,self.launcher.ZIndex=false,9
 	stroke(self.launcher,white)
 	local _,paintSmall=mark(self.launcher,pct(.5,.5),27)
-	self.launcher.Activated:Connect(function() self:SetVisible(true) end)
+	self:_attachLauncher(config.LauncherPosition)
 	self.tray=box(self.safe,"Notifications",px(0,0),px(316,0))
 	self.toastScale=new("UIScale",self.tray,{Scale=1})
 	self.tray.ZIndex=12
@@ -768,6 +837,9 @@ function UI.new(config)
 	self.safe:GetPropertyChangedSignal("AbsoluteSize"):Connect(function() self:_layout() end)
 	self:_layout()
 	syncShadows()
+	if config.Watermark then self:Watermark(config.Watermark==true and {} or config.Watermark) end
+	if config.Hotkeys then self:Hotkeys(config.Hotkeys==true and {} or config.Hotkeys) end
+	self:_refreshHUD()
 	return self
 end
 
@@ -1126,6 +1198,69 @@ local function limitText(s,maximum)
 	return s,count,false
 end
 
+-- Take complete graphemes without counting markup or leaving an open span.
+local function richLimit(s,maximum)
+	if not s:find("[<&]") then return limitText(s,maximum) end
+	local value=rich(s)
+	local _,count,over=limitText(plain(value),maximum)
+	if not over then return s,count,false end
+	if maximum==0 then return "",0,true end
+	local parts,stack={},{}
+	local i,n=1,0
+	while i<=#value and n<maximum do
+		local a,b,closing,name,rest=value:find("^<(/?)(%a+)([^>]*)>",i)
+		if a and tags[name] and (rest=="" or rest:match("^[%s/]")) then
+			if name=="br" then n+=1
+			elseif closing=="/" then table.remove(stack)
+			elseif not rest:match("/%s*$") then table.insert(stack,name) end
+			table.insert(parts,value:sub(a,b))
+			i=b+1
+		else
+			local _,e,key=value:find("^&(%a+);",i)
+			if e and entities[key] then
+				table.insert(parts,value:sub(i,e))
+				i=e+1
+				n+=1
+			else
+				local stop=value:find("[<&]",i+1) or #value+1
+				local prefix,size=limitText(value:sub(i,stop-1),maximum-n)
+				table.insert(parts,prefix)
+				i=stop
+				n+=size
+			end
+		end
+	end
+	for j=#stack,1,-1 do table.insert(parts,"</"..stack[j]..">") end
+	return table.concat(parts),n,true
+end
+
+-- Native editing still receives the original string, including tag syntax.
+local function richField(o)
+	local preview
+	local function paint()
+		local empty=o.Text==""
+		local source=empty and o.PlaceholderText or o.Text
+		local show=not o:IsFocused() and source:find("[<&]")~=nil and rich(source)~=plain(source)
+		o.RichText=not o:IsFocused()
+		o.TextTransparency=show and 1 or 0
+		if show then
+			if not preview then
+				preview=text(o,"Formatted","",px(0,0),full,o.TextSize,ink,o.Font)
+			end
+			preview.Text,preview.TextColor3=rich(source),empty and o.PlaceholderColor3 or o.TextColor3
+			preview.TextSize,preview.FontFace=o.TextSize,o.FontFace
+			preview.TextWrapped=o.TextWrapped
+			preview.TextXAlignment,preview.TextYAlignment=o.TextXAlignment,o.TextYAlignment
+		end
+		if preview then preview.Visible=show end
+	end
+	o:GetPropertyChangedSignal("Text"):Connect(paint)
+	o:GetPropertyChangedSignal("PlaceholderText"):Connect(paint)
+	o.Focused:Connect(paint)
+	o.FocusLost:Connect(paint)
+	paint()
+end
+
 local function field(p,name,pos,size,placeholder,value,win,opts)
 	opts=opts or {}
 	local root=box(p,name.."Surface",pos,size,white,11)
@@ -1147,6 +1282,7 @@ local function field(p,name,pos,size,placeholder,value,win,opts)
 		Font=regular,ClearTextOnFocus=false,ClipsDescendants=true,MultiLine=multi,TextWrapped=multi,
 		TextXAlignment=Enum.TextXAlignment.Left,TextYAlignment=multi and Enum.TextYAlignment.Top or Enum.TextYAlignment.Center,
 		AutoLocalize=false})
+	if opts.RichText~=false then richField(o) end
 	if multi then
 		local measure=game:GetService("TextService")
 		local function follow()
@@ -1159,6 +1295,7 @@ local function field(p,name,pos,size,placeholder,value,win,opts)
 				return measure:GetTextSize(s,o.TextSize,o.Font,Vector2.new(width,1e6)).Y
 			end
 			local value=o.Text
+			if opts.RichText~=false and not o:IsFocused() then value=plain(value) end
 			local height=math.max(1,math.floor(viewport/scale),lines(value)+3)
 			o.Size=u(1,-5,0,height)
 			parent.CanvasSize=px(0,height)
@@ -1173,6 +1310,8 @@ local function field(p,name,pos,size,placeholder,value,win,opts)
 		o:GetPropertyChangedSignal("TextSize"):Connect(follow)
 		o:GetPropertyChangedSignal("Text"):Connect(follow)
 		o:GetPropertyChangedSignal("CursorPosition"):Connect(follow)
+		o.Focused:Connect(follow)
+		o.FocusLost:Connect(follow)
 		follow()
 	end
 	local tint,clear
@@ -1253,6 +1392,7 @@ local function attach(group,row,opts)
 		self.enabled=value==true
 		if not self.enabled and self._deactivate then self:_deactivate() end
 		veil.Visible=not self.enabled
+		if self.shortcut or self.hasShortcut then group.window:_queueHUD() end
 		row.Interactable=self.enabled and not self.loading
 		for _,v in ipairs(row:GetDescendants()) do
 			if v:IsA("UIDragDetector") then v.Enabled=self.enabled end
@@ -1263,11 +1403,13 @@ local function attach(group,row,opts)
 		self.visible=value==true
 		if not self.visible and self._deactivate then self:_deactivate() end
 		row:SetAttribute("Hidden",not self.visible)
+		if self.shortcut then group.window:_queueHUD() end
 		group:_flow()
 		return self
 	end
 	function c:SetLabel(value)
 		row.Label.Text=value
+		if self.shortcut then group.window:_queueHUD() end
 		return self
 	end
 	if opts.Disabled then c:SetEnabled(false) end
@@ -1292,6 +1434,7 @@ local function control(group,row,opts,draw,normalize)
 		local old=self.value
 		self.value=nextValue
 		draw(nextValue,old==nil)
+		if self.shortcut or self.hasShortcut then win:_queueHUD() end
 		if not silent and not same(nextValue,old) and opts.Changed then opts.Changed(copy(nextValue),copy(old)) end
 		return self
 	end
@@ -1509,6 +1652,10 @@ function Group:Keybind(opts)
 	if typeof(opts.Default)=="EnumItem" then opts.Default=opts.Default.Name end
 	c=control(self,row,opts,assign,normalize)
 	c.shortcut=input
+	c.target,c.windowToggle=opts.Target,opts.WindowToggle==true
+	if c.target then c.target.hasShortcut=true end
+	if opts.ShowInHotkeys~=false then table.insert(win.bindings,c) end
+	win:_queueHUD()
 	local set=c.Set
 	function c:Set(value,silent)
 		if typeof(value)=="EnumItem" then
@@ -1559,12 +1706,25 @@ function Group:Keybind(opts)
 	b.Activated:Connect(function() c:Listen() end)
 	row:GetPropertyChangedSignal("Visible"):Connect(function() if not row.Visible then c:Cancel() end end)
 	row:GetPropertyChangedSignal("Interactable"):Connect(function() if not row.Interactable then c:Cancel() end end)
-	input.Pressed:Connect(function()
-		if win.dead or not c.enabled or win.listening or win.capturedKey==c:Get() or win.popup or #win.layers>0
-			or UserInputService:GetFocusedTextBox() or game:GetService("GuiService").MenuIsOpen then return end
-		if opts.WindowToggle then win:Toggle() end
-		if opts.Target and opts.Target.enabled then opts.Target:Set(not opts.Target:Get()) end
+	function c:Trigger()
+		if win.dead or not c.enabled or win.listening or win.popup or #win.layers>0
+			or UserInputService:GetFocusedTextBox() or game:GetService("GuiService").MenuIsOpen
+			or (c.target and not c.target.enabled) then return false end
+		if c.windowToggle then win:Toggle() end
+		if c.target then c.target:Set(not c.target:Get()) end
+		if not c.target and not c.windowToggle then
+			local token={}
+			c.flash=token
+			win:_queueHUD()
+			task.delay(.28,function()
+				if c.flash==token then c.flash=nil win:_queueHUD() end
+			end)
+		end
 		if opts.Activated then opts.Activated(c:Get()) end
+		return true
+	end
+	input.Pressed:Connect(function()
+		if win.capturedKey~=c:Get() and c:Get()~="None" then c:Trigger() end
 	end)
 	return c
 end
@@ -2321,8 +2481,8 @@ function Window:Find(query)
 	local function add(page,group,row,label,icon,extra)
 		if label=="" or not row.Parent or row:GetAttribute("Hidden") then return end
 		local groupName=group and group.frame.Heading.Text or ""
-		local title=label:lower()
-		local haystack=table.concat({title,page.title,groupName,extra or ""}," "):lower()
+		local title=plain(label):lower()
+		local haystack=plain(table.concat({title,page.title,groupName,extra or ""}," ")):lower()
 		for term in q:gmatch("%S+") do
 			if not haystack:find(term,1,true) then return end
 		end
@@ -2506,7 +2666,7 @@ function Window:ConfigDialog(mode,options)
 	text(body,"Hint",caption,px(6,0),u(1,-12,0,30),16,muted)
 	local initial=export and self:ExportConfig(true) or (options.Text or "")
 	local entry,editor=field(body,"JSON",px(5,38),u(1,-10,0,170),"粘贴 JSON 配置",initial,self,
-		{MultiLine=true,Clearable=not export})
+		{MultiLine=true,Clearable=not export,RichText=false})
 	layer.field=entry
 	entry.Font,entry.TextSize=Enum.Font.Code,16
 	local status=text(body,"Status","",px(7,214),u(1,-14,0,30),15,muted)
@@ -2992,7 +3152,7 @@ local function picker(group,opts,multi)
 			table.clear(positions)
 			cursor=0
 			for i,name in ipairs(opts.Options) do
-				local matches=query=="" or name:lower():find(query,1,true)~=nil
+				local matches=query=="" or plain(name):lower():find(query,1,true)~=nil
 				if matches then
 					table.insert(filtered,i)
 					positions[i]=#filtered
@@ -3347,6 +3507,7 @@ function Group:Input(opts)
 	local win,page=self.window,self.page
 	local stacked=opts.Style=="Stacked" or opts.MultiLine==true
 	local limit=opts.MaxLength or 24
+	local truncate=opts.RichText==false and limitText or richLimit
 	assert(type(limit)=="number" and limit>=0 and limit%1==0,"Expected a whole MaxLength")
 	local height=opts.MultiLine and math.max(66,opts.Height or 72) or 40
 	local base=stacked and height+42 or win.rowHeight
@@ -3387,14 +3548,14 @@ function Group:Input(opts)
 	end
 	local function countText()
 		if not count then return end
-		local _,n,over=limitText(input.Text,limit)
+		local _,n,over=truncate(input.Text,limit)
 		count.Text=(over and tostring(n).."+" or tostring(n)).." / "..limit
 		count.TextColor3=over and danger or (input:IsFocused() and win.accent:Lerp(ink,.25) or subtle)
 	end
 	opts.Default=opts.Default or ""
 	local function normalize(s)
 		if not opts.MultiLine then s=s:gsub("[\r\n]+"," ") end
-		return (limitText(s,limit))
+		return (truncate(s,limit))
 	end
 	local last
 	local function draw(v)
@@ -3703,9 +3864,10 @@ function Group:Tags(opts)
 				local root=icon(chip,"close",u(1,-16,.5,0),13,muted)
 				root.Name="Remove"
 				text(chip,"Title","",px(10,0),u(1,-38,1,0),15,ink,medium)
-				chip.Activated:Connect(function() if active(c) then c:Remove(chip.Title.Text) end end)
+				chip.Activated:Connect(function() if active(c) then c:Remove(chip:GetAttribute("TagValue")) end end)
 				chips[i]=chip
 			end
+			chip:SetAttribute("TagValue",v)
 			chip.Title.Text=v
 			chip.BackgroundColor3=win.accent:Lerp(white,.84)
 			chip.Title.TextColor3=win.accent:Lerp(ink,.55)
@@ -3716,7 +3878,7 @@ function Group:Tags(opts)
 		if type(v)~="string" or not utf8.len(v) then return nil,"标签格式无效" end
 		local s=v:match("^%s*(.-)%s*$")
 		if s=="" then return nil,"请填写标签" end
-		if s:find("%c") or select(3,limitText(s,length)) then return nil,"请使用 "..length.." 字以内的单行文字" end
+		if s:find("%c") or select(3,richLimit(s,length)) then return nil,"请使用 "..length.." 字以内的单行文字" end
 		return s
 	end
 	c=control(self,row,opts,paint,function(values)
@@ -3830,7 +3992,7 @@ function Group:ListBox(opts)
 			local query=search and search.Text:lower() or ""
 			table.clear(filtered)
 			for _,name in ipairs(entries) do
-				if name:lower():find(query,1,true) then table.insert(filtered,name) end
+				if plain(name):lower():find(query,1,true) then table.insert(filtered,name) end
 			end
 		end
 		count.Text=multi and (#c.value.." / "..math.min(limit,#entries)) or (#filtered.." 项")
@@ -4034,6 +4196,426 @@ function Page:Actions(list)
 	return result
 end
 
-UI.Version="1.4.0"
+-- Screen-space widgets never inherit the window's scale or backdrop.
+local Float={}
+Float.__index=Float
+
+local function orientation(space)
+	return space.X<space.Y and "portrait" or "landscape"
+end
+
+local function floatAt(owner,node,options,position)
+	local widget=setmetatable({window=owner,Frame=node,opts=options,visible=options.Visible~=false,
+		home=position,position=options.Position,locations={},auto=options.AutoHide~=false},Float)
+	table.insert(owner.floats,widget)
+	return widget
+end
+
+function Float:_place()
+	local win,node=self.window,self.Frame
+	local space=win.safe.AbsoluteSize
+	if self.dead or space.X<1 or space.Y<1 then return end
+	local size=Vector2.new(node.Size.X.Offset,node.Size.Y.Offset)
+	local p=self.locations[orientation(space)] or self.position or self.home(self,space,size)
+	local x=math.clamp(math.round(space.X*p.X.Scale+p.X.Offset),4,math.max(4,space.X-size.X-4))
+	local y=math.clamp(math.round(space.Y*p.Y.Scale+p.Y.Offset),4,math.max(4,space.Y-size.Y-4))
+	node.Position=px(x,y)
+	if node==win.launcher then return end
+	local show=self.visible
+	if show and self.auto and win.frame.Visible and not win.mini and not self.dragging then
+		local origin=win.frame.AbsolutePosition-win.safe.AbsolutePosition
+		local dim=win.frame.AbsoluteSize
+		show=x+size.X<=origin.X or y+size.Y<=origin.Y or x>=origin.X+dim.X or y>=origin.Y+dim.Y
+	end
+	node.Visible=show
+	if self.onDisplay then self.onDisplay(show) end
+end
+
+function Float:SetPosition(pos)
+	assert(pos==nil or typeof(pos)=="UDim2","Position must be a UDim2")
+	self.position=pos
+	table.clear(self.locations)
+	self:_place()
+	if self==self.window.watermark then self.window:_placeNotices() end
+	return self
+end
+function Float:GetPosition()
+	return self.locations[orientation(self.window.safe.AbsoluteSize)] or self.position or self.Frame.Position
+end
+function Float:ResetPosition() return self:SetPosition(nil) end
+function Float:SetVisible(v)
+	self.visible=v==true
+	self.window:_refreshHUD()
+	return self
+end
+function Float:SetTitle(title)
+	self.caption.Text=title
+	self.window:_refreshHUD()
+	return self
+end
+function Float:Destroy()
+	if self.dead then return end
+	self.dead=true
+	local win=self.window
+	if self.tick then self.tick:Disconnect() self.tick=nil end
+	local i=table.find(win.floats,self)
+	if i then table.remove(win.floats,i) end
+	if win.hotkeys==self then win.hotkeys=nil end
+	if win.watermark==self then win.watermark=nil end
+	self.Frame:Destroy()
+	win:_refreshHUD()
+end
+
+-- A release after motion must never open the window or run a quick action.
+function Float:_drag(handle,clicked)
+	local detector=new("UIDragDetector",handle,{ResponseStyle=Enum.UIDragDetectorResponseStyle.CustomOffset})
+	local start,origin,lastEnd
+	local function drag(at)
+		if not start or self.dead then return end
+		local delta=at-start
+		if not self.dragging and delta.Magnitude<6 then return end
+		self.dragging=true
+		self.locations[orientation(self.window.safe.AbsoluteSize)]=px(origin.X.Offset+delta.X,origin.Y.Offset+delta.Y)
+		self:_place()
+	end
+	detector.DragStart:Connect(function(at)
+		start,origin,self.dragging=at,self.Frame.Position,false
+	end)
+	detector.DragContinue:Connect(drag)
+	detector.DragEnd:Connect(function(at)
+		if self.dead or not start then return end
+		drag(at)
+		local moved=self.dragging
+		start,self.dragging,lastEnd=nil,false,os.clock()
+		if moved then
+			-- Preserve the nearest edge on rotation and resolution changes.
+			local p,space=self.Frame.Position,self.window.safe.AbsoluteSize
+			local x,y=p.X.Offset,p.Y.Offset
+			local dx=x+self.Frame.Size.X.Offset/2>space.X/2 and 1 or 0
+			local dy=y+self.Frame.Size.Y.Offset/2>space.Y/2 and 1 or 0
+			self.locations[orientation(space)]=u(dx,x-space.X*dx,dy,y-space.Y*dy)
+			self:_place()
+			if self==self.window.watermark then self.window:_placeNotices() end
+		elseif clicked and self.Frame.Visible then clicked() end
+	end)
+	if clicked then
+		handle.Activated:Connect(function()
+			if not self.dead and not start and (not lastEnd or os.clock()-lastEnd>.25) and self.Frame.Visible then clicked() end
+		end)
+	end
+end
+
+function Window:_attachLauncher(position)
+	local f=floatAt(self,self.launcher,{Position=position},function(_,space,size)
+		if self.watermark and self.watermark.visible then
+			if space.X<460 then return u(0,12,1,-size.Y-148) end
+			return px(12,12)
+		end
+		return u(.5,-size.X/2,0,12)
+	end)
+	self.launcherWidget=f
+	f:_drag(self.launcher,function() self:SetVisible(true) end)
+	local function avoidWindow()
+		if self.dead then return end
+		for _,widget in ipairs(self.floats) do widget:_place() end
+	end
+	self.frame:GetPropertyChangedSignal("Position"):Connect(avoidWindow)
+	self.frame:GetPropertyChangedSignal("AbsoluteSize"):Connect(avoidWindow)
+end
+
+function Window:SetLauncherPosition(p) self.launcherWidget:SetPosition(p) return self end
+function Window:GetLauncherPosition() return self.launcherWidget:GetPosition() end
+function Window:ResetHUD()
+	for _,widget in ipairs(self.floats) do
+		widget.position=nil
+		table.clear(widget.locations)
+	end
+	self:_refreshHUD()
+end
+
+function Window:_refreshHUD()
+	if self.dead then return end
+	for _,widget in ipairs(self.floats) do
+		if widget.draw then widget.draw() end
+		widget:_place()
+	end
+	if self.tray then self:_placeNotices() end
+end
+
+function Window:_queueHUD()
+	if self.dead or self.hudQueued or #self.floats<=1 then return end
+	self.hudQueued=true
+	task.defer(function()
+		self.hudQueued=false
+		self:_refreshHUD()
+	end)
+end
+
+local function hudCard(win,name,opts,position,isButton)
+	local dark=opts.Theme=="Dark"
+	local bg=dark and hex("19262E") or hex("F5FAFA")
+	local node=box(win.safe,name,px(0,0),px(100,40),bg,13,isButton and "TextButton" or "Frame")
+	if isButton then node.Text="" node.AutoButtonColor=false end
+	node.BackgroundTransparency=dark and .055 or .035
+	node.ZIndex=4
+	stroke(node,dark and hex("617581") or white,.29,1.2)
+	new("UIGradient",node,{Color=ColorSequence.new(white,hex("EBF3F5")),Rotation=72})
+	local surface=floatAt(win,node,opts,position)
+	surface.ink=dark and hex("F2FAFC") or ink
+	surface.muted=dark and hex("B9CDD2") or muted
+	surface.base=dark and hex("344751") or hex("DFEAEA")
+	surface.dark=dark
+	return surface
+end
+
+function Float:_color()
+	local c=self.window.accent
+	if self.dark then return c:Lerp(hex("A1F3EE"),.55) end
+	return c:Lerp(ink,.18)
+end
+
+function Window:QuickButton(opts)
+	opts=opts or {}
+	local target=opts.Target
+	if target then
+		assert(target.group.window==self and type(target:Get())=="boolean","Expected a toggle from this window")
+		target.hasShortcut=true
+	end
+	local widget=hudCard(self,opts.Id or "QuickButton",opts,function(button,space,size)
+		local i=0
+		for _,other in ipairs(self.floats) do
+			if other==button then break end
+			if other.quick and other.visible then i+=1 end
+		end
+		-- Leave space for the mobile thumbstick and jump button.
+		local touch=UserInputService.TouchEnabled or space.X<460
+		local bottom=touch and 148 or 12
+		local rows=math.max(1,math.floor((space.Y-bottom-56)/(size.Y+8)))
+		local col=math.floor(i/rows)
+		return u(1,-size.X-12-col*(size.X+8),1,-size.Y-bottom-(i%rows)*(size.Y+8))
+	end,true)
+	widget.quick=true
+	local b=widget.Frame
+	local _,tint=icon(b,opts.Icon or "controls",px(23,22),20,ink)
+	local label=text(b,"Caption",opts.Label or "",px(41,0),u(1,-54,1,0),16,widget.ink,bold)
+	widget.caption=label
+	local dot=box(b,"Status",u(1,-14,.5,0),px(7,7),line,8)
+	dot.AnchorPoint=center
+	dot.Visible=target~=nil
+	widget.draw=function()
+		local on=target and target:Get()
+		local color=widget:_color()
+		local width=math.clamp(opts.Width or (label.Text=="" and 46 or 136),46,math.max(46,self.safe.AbsoluteSize.X-12))
+		b.Size=px(width,44)
+		label.Size=u(1,target and -65 or -54,1,0)
+		dot.Position=width==46 and px(37,8) or u(1,-14,.5,0)
+		dot.BackgroundColor3=on and color or line
+		tint(on and color or widget.muted)
+		label.TextColor3=on and color or widget.ink
+		b.Interactable=not target or target.enabled
+	end
+	widget:_drag(b,function()
+		if not b.Interactable or self.listening or self.popup or #self.layers>0 then return end
+		if target then target:Set(not target:Get()) end
+		if opts.Activated then opts.Activated(widget) end
+	end)
+	self:_refreshHUD()
+	return widget
+end
+
+-- A single optional frame counter per visible watermark.
+function Window:Watermark(opts)
+	opts=opts or {}
+	if self.watermark then self.watermark:Destroy() end
+	local widget=hudCard(self,"Watermark",opts,function(_,_,size) return u(1,-size.X-12,0,12) end)
+	self.watermark=widget
+	local bar=widget.Frame
+	local _,paint=mark(bar,px(22,20),20)
+	local title=text(bar,"Brand",opts.Title or self.brand.Text,px(39,0),px(74,40),17,widget.ink,bold)
+	widget.caption=title
+	local fields={}
+	local function field(name,id,value,width,priority)
+		local cell=box(bar,name,px(0,0),px(width,40))
+		box(cell,"Separator",px(0,11),px(1,18),widget.muted).BackgroundTransparency=.76
+		local _,tint=icon(cell,id,px(19,20),16,widget.muted)
+		local label=text(cell,"Value",value,px(32,0),u(1,-38,1,0),14,widget.ink,medium)
+		local slot={node=cell,label=label,width=width,priority=priority,tint=tint}
+		table.insert(fields,slot)
+		return slot
+	end
+	local player=Players.LocalPlayer
+	if opts.User~=false then
+		local user=type(opts.User)=="string" and opts.User or (player and player.DisplayName or "Player")
+		field("User","person",user,math.clamp(42+#plain(user)*7,76,145),3)
+	end
+	local fps=opts.FPS~=false and field("FPS","pulse","– fps",88,1)
+	local ping=opts.Ping~=false and field("Ping","ping","– ms",85,2)
+	local clock=opts.Time~=false and field("Time","clock",os.date("%H:%M"),78,4)
+	local function measure()
+		local width=math.clamp(50+game:GetService("TextService"):GetTextSize(plain(title.Text),17,bold,Vector2.new(4096,40)).X,82,175)
+		local max=math.max(48,self.safe.AbsoluteSize.X-24)
+		width=math.min(width,max)
+		title.Size=px(math.max(0,width-43),40)
+		local total=width
+		for _,s in ipairs(fields) do
+			s.node.Visible=true
+			total+=s.width
+		end
+		for priority=4,1,-1 do
+			if total<=max then break end
+			for _,s in ipairs(fields) do
+				if s.priority==priority then
+					total-=s.width
+					s.node.Visible=false
+				end
+			end
+		end
+		local color=widget:_color()
+		paint(color)
+		for _,s in ipairs(fields) do
+			if s.node.Visible then
+				s.node.Position=px(width,0)
+				width+=s.width
+			end
+			s.tint(color)
+		end
+		bar.Size=px(width,40)
+	end
+	local function sample()
+		if ping and ping.node.Visible and player then
+			local ok,seconds=pcall(player.GetNetworkPing,player)
+			ping.label.Text=ok and seconds>=0 and string.format("%d ms",math.round(seconds*1000)) or "– ms"
+		end
+		if clock then clock.label.Text=os.date("%H:%M") end
+	end
+	widget.draw=measure
+	widget.onDisplay=function(visible)
+		if not visible then
+			if widget.tick then widget.tick:Disconnect() widget.tick=nil end
+		elseif not widget.tick and (fps or ping or clock) then
+			sample()
+			local elapsed,frames=0,0
+			widget.tick=game:GetService("RunService").PreRender:Connect(function(dt)
+				elapsed+=dt
+				frames+=1
+				if elapsed<.75 then return end
+				if fps then fps.label.Text=string.format("%d fps",math.round(frames/elapsed)) end
+				sample()
+				elapsed,frames=0,0
+			end)
+		end
+	end
+	widget:_drag(bar)
+	self:_refreshHUD()
+	return widget
+end
+Window.Watermarker=Window.Watermark
+
+function Window:Hotkeys(opts)
+	opts=opts or {}
+	if self.hotkeys then self.hotkeys:Destroy() end
+	local widget=hudCard(self,"Hotkeys",opts,function(_,space,size)
+		return px(12,math.max(12,math.min(72,space.Y-size.Y-12)))
+	end)
+	self.hotkeys=widget
+	local panel=widget.Frame
+	local handle=box(panel,"Handle",px(0,0),u(1,-39,0,42))
+	local _,tint=icon(handle,"key",px(22,21),18,widget.muted)
+	widget.caption=text(handle,"Title",opts.Title or "快捷键",px(41,0),u(1,-81,1,0),16,widget.ink,bold)
+	local count=text(handle,"Count","",u(1,-34,.5,-11),px(30,22),14,widget.ink,bold,Enum.TextXAlignment.Center)
+	count.BackgroundTransparency=0
+	corner(count,8)
+	local fold=button(panel,"Fold",u(1,-39,0,0),px(39,42))
+	local arrow=icon(fold,"down",pct(.5,.5),15,widget.muted)
+	local list=scroll(panel,"Bindings")
+	list.Position=px(7,42)
+	list.ScrollBarThickness=2
+	local empty=text(list,"Empty","暂未绑定快捷键",px(7,0),u(1,-14,0,35),14,widget.muted)
+	local rows={}
+	local maxRows=math.clamp(math.floor(opts.MaxRows or 6),1,20)
+	local pitch=36
+	local function makeRow(index)
+		local b=button(list,"Key"..index,px(0,(index-1)*pitch),u(1,-4,0,pitch-2),widget.base,9)
+		local dot=box(b,"Status",px(13,17),px(7,7),line,7)
+		dot.AnchorPoint=center
+		local label=text(b,"Title","",px(25,0),u(1,-96,1,0),15,widget.ink,medium)
+		local cap=text(b,"Keycap","",u(1,-7,.5,0),px(42,23),13,widget.ink,bold,Enum.TextXAlignment.Center)
+		cap.AnchorPoint=Vector2.new(1,.5)
+		cap.BackgroundTransparency=0
+		corner(cap,7)
+		local item={node=b,dot=dot,cap=cap,label=label}
+		local function paint()
+			local alpha=item.active and .43 or 1
+			if item.hover and b.Interactable then alpha=.14 end
+			move(b,self.speed,{BackgroundTransparency=alpha})
+		end
+		item.paint=paint
+		b.MouseEnter:Connect(function() item.hover=true paint() end)
+		b.MouseLeave:Connect(function() item.hover=false paint() end)
+		b.Activated:Connect(function()
+			if b.Interactable and item.bind and item.bind:Get()~="None" then item.bind:Trigger() end
+		end)
+		return item
+	end
+	widget.collapsed=opts.Collapsed==true
+	widget.draw=function()
+		local color=widget:_color()
+		tint(color)
+		count.BackgroundColor3=widget.base
+		local n=0
+		for _,bind in ipairs(self.bindings) do
+			local key=bind:Get()
+			local on=(bind.target and bind.target:Get()) or (bind.windowToggle and self.frame.Visible and not self.mini) or bind.flash~=nil
+			local enabled=bind.enabled and (not bind.target or bind.target.enabled)
+			if not bind.visible or not bind.Frame.Parent or (key=="None" and not opts.ShowUnbound)
+				or (opts.OnlyActive and not (on and enabled)) then continue end
+			n+=1
+			local item=rows[n] or makeRow(n)
+			rows[n]=item
+			item.bind,item.active=bind,on and enabled and key~="None"
+			local b=item.node
+			b.Visible,b.Interactable=true,enabled and key~="None"
+			local width=math.clamp(16+#key*7,30,112)
+			item.cap.Size=px(width,23)
+			item.cap.Text=key
+			item.label.Size=u(1,-width-40,1,0)
+			item.label.Text=bind.Frame.Label.Text
+			item.label.TextTransparency=b.Interactable and 0 or .38
+			item.cap.TextColor3=widget.ink
+			item.cap.BackgroundColor3=widget.base
+			if item.active then
+				item.cap.TextColor3=readable(color)
+				item.cap.BackgroundColor3=color
+			end
+			item.dot.BackgroundColor3=item.active and color or widget.muted
+			item.dot.BackgroundTransparency=item.active and 0 or .64
+			item.paint()
+		end
+		for i=n+1,#rows do rows[i].node.Visible=false rows[i].bind=nil end
+		empty.Visible=n==0
+		count.Text=tostring(n)
+		local space=self.safe.AbsoluteSize
+		local reserve=UserInputService.TouchEnabled and 216 or 70
+		local h=math.min(math.max(1,n),maxRows,math.max(1,math.floor((space.Y-reserve)/pitch)))*pitch
+		local width=math.clamp(opts.Width or 224,174,math.max(174,space.X-16))
+		list.Visible=not widget.collapsed
+		list.Size=u(1,-14,0,h)
+		list.CanvasSize=px(0,math.max(1,n)*pitch)
+		panel.Size=px(math.min(width,math.max(80,space.X-16)),widget.collapsed and 42 or h+49)
+		move(arrow,self.speed,{Rotation=widget.collapsed and -90 or 0})
+	end
+	function widget:SetCollapsed(value)
+		self.collapsed=value==true
+		self.window:_refreshHUD()
+		return self
+	end
+	fold.Activated:Connect(function() widget:SetCollapsed(not widget.collapsed) end)
+	widget:_drag(handle)
+	self:_refreshHUD()
+	return widget
+end
+Window.HotKeys=Window.Hotkeys
+
+UI.Version="1.5.0"
 UI.Icon=icon
 return UI
