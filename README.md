@@ -19,6 +19,10 @@
 
 ## 快速接入
 
+### 文档
+
+[文档](https://golt.gitbook.io/aster-ui)
+
 ### Roblox Studio
 
 1. 在 `ReplicatedStorage` 中创建名为 `AsterUI` 的 `ModuleScript`，粘贴 [src/main.luau](src/main.luau) 的全部内容。
