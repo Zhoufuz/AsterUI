@@ -10,9 +10,9 @@
 
 ## 控件预览
 
-**1.5.2** 的 [Hotkeys 面板](docs/hud.md#快捷键面板) 可以直接显示滑块和进度条的数值。拖到右侧后，名称和状态左右换位，列表增减时右边距保持不变。
+**1.5.3** 的 [Hotkeys 面板](docs/hud.md#快捷键面板) 会为长键名留出一列。滚动时，如果上方的项目被关闭，当前查看的行仍留在原位。给悬浮组件设置 `LayoutFlag`，即可随配置[保存横屏和竖屏布局](docs/hud.md#保存布局)。
 
-[![Hotkeys 默认样式](docs/screenshots/Aster-Hotkeys.png)](docs/hud.md#快捷键面板) [![拖到右侧后显示键名和数值](docs/screenshots/Aster-Hotkeys-Right.png)](docs/hud.md#快捷键面板)
+[![Hotkeys 默认样式](docs/screenshots/Aster-Hotkeys.png)](docs/hud.md#快捷键面板) [![12 项快捷键中显示前五项](docs/screenshots/Aster-Hotkeys-List.png)](docs/hud.md#运行时调整)
 
 用 `win:Hotkeys({Style = "Glass"})` 启用下图的磨砂样式。标题、控件、通知和输入框支持[富文本与颜色标签](docs/hud.md)。
 

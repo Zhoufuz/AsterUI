@@ -79,9 +79,14 @@ local key = group:Keybind({
 keys:SetScale(0.75)
 keys:SetOnlyActive(false)
 keys:SetShowKeys(true)
+keys:SetMaxRows(5)
 ```
 
-这三个方法用于默认的分块样式，保留当前拖动位置。长键名会缩写，例如 `RightControl` 显示为 `RCtrl`，`key:Get()` 仍返回原始键名。自定义数值优先于键名。
+这四个方法用于默认的分块样式，调整时保留当前拖动位置。用 `keys:SetMaxRows(nil)` 恢复按屏幕高度计算。滚动后，如果上方的项目被移除，面板会尽量保持当前首行的位置。
+
+长键名独占一行，`RightControl` 显示为 `RCtrl`，`KeypadSeven` 显示为 `Num7`。`key:Get()` 仍返回原始键名。开关图标和短数字保留方形底块。自定义数值优先于键名。
+
+![包含 12 个绑定的面板，一次显示 5 行](screenshots/Aster-Hotkeys-List.png)
 
 ![面板在右侧显示快捷键和数值](screenshots/Aster-Hotkeys-Right.png)
 
@@ -116,7 +121,31 @@ keys:ResetPosition()
 win:ResetHUD()
 ```
 
-位置以安全区左上角为起点。横屏和竖屏分别记住拖动位置，仅在当前窗口存活期间保留。各组件可以调用 `:Destroy()` 单独销毁。`win:ResetHUD()` 恢复所有悬浮组件的默认位置。
+位置以安全区左上角为起点。横屏和竖屏分别记住拖动位置。各组件可以调用 `:Destroy()` 单独销毁。`win:ResetHUD()` 清除所有悬浮组件的自定义位置。
+
+## 保存布局
+
+默认情况下，位置只在当前窗口存活期间保留。要把布局写入 [JSON 配置](configuration.md)，创建组件时为每一项指定独立的字段名。以下示例从已导入的 `ui` 开始。
+
+```luau
+local win = ui.new({Title = "Aster", LauncherLayoutFlag = "launcherLayout"})
+local watermark = win:Watermark({LayoutFlag = "watermarkLayout"})
+local keys = win:Hotkeys({LayoutFlag = "keysLayout", MaxRows = 5})
+local group = win:Tab("设置"):Group("外观")
+local shadow = group:Toggle({
+    Label = "窗口阴影", Default = true, Flag = "shadow",
+    Changed = function(v) win:SetShadow(v) end,
+})
+group:Keybind({Label = "窗口阴影", Target = shadow, Flag = "shadowKey"})
+win:QuickButton({Label = "阴影", Target = shadow, LayoutFlag = "shadowButtonLayout"})
+```
+
+`win:ExportConfig()` 会包含每个组件的初始定位和横竖屏拖动位置。快捷键面板还会记录折叠状态。重新创建同名字段后，调用 `win:ImportConfig(json)` 即可恢复。未指定的组件和没有布局字段的旧配置沿用原有行为。
+
+- `LayoutFlag`、`LauncherLayoutFlag` 和普通控件的 `Flag` 共用同一窗口的字段名，不能重复。
+- 位置、折叠状态随布局保存。若要同时保存缩放、可见行数和显示模式，可给控制这些选项的滑块、步进器或开关设置 `Flag`。
+- 配置预览、撤销、重做和恢复默认值都支持布局。导入后再手动拖动同一组件时，撤销会保留新位置并返回冲突提示。
+- 库不会自动写文件或上传配置。跨会话使用时需保存导出的 JSON。
 
 ## 富文本
 

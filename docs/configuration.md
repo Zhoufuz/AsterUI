@@ -22,6 +22,8 @@ end
 
 ## 保存与恢复
 
+悬浮组件可以通过 `LayoutFlag` 一起导出。浮标使用窗口的 `LauncherLayoutFlag`，详见[保存布局](hud.md#保存布局)。
+
 ```luau
 group:Button({Label = "导出", Activated = function()
     win:ConfigDialog("Export")

@@ -1,4 +1,4 @@
--- Aster UI · v1.5.2 · Client ModuleScript
+-- Aster UI · v1.5.3 · Client ModuleScript
 -- In Roblox Studio, require ReplicatedStorage.AsterUI from a LocalScript.
 local TweenService = game:GetService("TweenService")
 local Players = game:GetService("Players")
@@ -828,7 +828,7 @@ function UI.new(config)
 	self.launcher.Visible,self.launcher.ZIndex=false,9
 	stroke(self.launcher,white)
 	local _,paintSmall=mark(self.launcher,pct(.5,.5),27)
-	self:_attachLauncher(config.LauncherPosition)
+	self:_attachLauncher(config.LauncherPosition,config.LauncherLayoutFlag)
 	self.tray=box(self.safe,"Notifications",px(0,0),px(316,0))
 	self.toastScale=new("UIScale",self.tray,{Scale=1})
 	self.tray.ZIndex=12
@@ -1497,6 +1497,12 @@ local function applyValues(win,changes,silent)
 	return true,#changes
 end
 
+local function sameSetting(c,a,b)
+	if not c.layoutLabel then return same(a,b) end
+	return a.Collapsed==b.Collapsed and same(a.Position,b.Position)
+		and same(a.Landscape,b.Landscape) and same(a.Portrait,b.Portrait)
+end
+
 -- Decode and validate independently of rendering or writing settings.
 local function prepare(win,source)
 	local ok,values=pcall(function() return HttpService:JSONDecode(source) end)
@@ -1507,7 +1513,7 @@ local function prepare(win,source)
 	for _,flag in ipairs(win.flagOrder) do
 		local raw,c=values[flag],win.flags[flag]
 		if raw~=nil then
-			local name=c.Frame.Label.Text
+			local name=c.layoutLabel or c.Frame.Label.Text
 			local valid,value=pcall(function()
 				if typeof(c.default)=="Color3" then
 					assert(type(raw)=="string" and raw:match("^#%x%x%x%x%x%x$"))
@@ -1520,8 +1526,9 @@ local function prepare(win,source)
 			if not valid then return nil,"请检查「"..name.."」的值（"..flag.."）" end
 			local old=c:Get()
 			table.insert(changes,{c,value})
-			if not same(old,value) then
-				table.insert(preview,{Flag=flag,Label=name,Page=c.group.page.title,Before=old,After=copy(value)})
+			if not sameSetting(c,old,value) then
+				table.insert(preview,{Flag=flag,Label=name,Page=c.layoutLabel and "悬浮组件" or c.group.page.title,
+					Before=old,After=copy(value),Layout=c.layoutLabel})
 			end
 		end
 	end
@@ -1561,10 +1568,11 @@ local function restoreConfig(win,from,to,expected,target,silent)
 	local changes={}
 	for _,part in ipairs(record) do
 		local c=win.flags[part.Flag]
-		if not same(c:Get(),part[expected]) then return false,"「"..part.Label.."」已修改，未覆盖当前设置" end
+		if not c or c.layoutLabel~=part.Layout then return false,"「"..part.Label.."」已移除或替换" end
+		if not sameSetting(c,c:Get(),part[expected]) then return false,"「"..part.Label.."」已修改，未覆盖当前设置" end
 		local valid,value=pcall(function()
 			local v=c:_normalize(part[target])
-			assert(same(v,part[target]))
+			assert(sameSetting(c,v,part[target]))
 			return v
 		end)
 		if not valid then return false,"「"..part.Label.."」的可选范围已更改" end
@@ -2679,6 +2687,28 @@ function Window:OpenSearch(initial)
 end
 
 -- Configuration transfer keeps draft text in the lower dialog while reviewing.
+local function configText(part,value,other)
+	if not part.Layout then return displayValue(value) end
+	local fields={}
+	local function position(label,p,previous)
+		if same(p,previous) then return end
+		local description="自动"
+		if p then
+			if p[1]==0 and p[3]==0 then
+				description=("%d, %d"):format(p[2],p[4])
+			else
+				description=("%g%% %+d, %g%% %+d"):format(p[1]*100,p[2],p[3]*100,p[4])
+			end
+		end
+		table.insert(fields,label.." "..description)
+	end
+	if value.Collapsed~=other.Collapsed then table.insert(fields,value.Collapsed and "折叠" or "展开") end
+	position("横屏",value.Landscape,other.Landscape)
+	position("竖屏",value.Portrait,other.Portrait)
+	position("位置",value.Position,other.Position)
+	return table.concat(fields," / ")
+end
+
 function Window:ConfigDialog(mode,options)
 	assert(mode=="Import" or mode=="Export","Use Import or Export")
 	options=options or {}
@@ -2737,14 +2767,16 @@ function Window:ConfigDialog(mode,options)
 		local y=41
 		text(list,"Summary",string.format("将更新 %d 项，保留 %d 项相同设置",#changes,matched-#changes),px(7,0),u(1,-14,0,35),16,muted)
 		for i,part in ipairs(changes) do
-			local long=math.max(utf8.len(displayValue(part.Before)),utf8.len(displayValue(part.After)))>9
+			local oldText=configText(part,part.Before,part.After)
+			local newText=configText(part,part.After,part.Before)
+			local long=math.max(utf8.len(oldText),utf8.len(newText))>9
 			local strip=box(list,"Change"..i,px(4,y),u(1,-12,0,long and 78 or 49),white,10)
 			y+=long and 83 or 54
 			text(strip,"Label",part.Label,px(12,3),u(.45,-18,0,24),16,ink,bold)
 			text(strip,"Page",part.Page,px(12,25),u(.45,-18,0,19),14,subtle,regular)
-			local before=text(strip,"Before",displayValue(part.Before),u(.4,0,0,0),u(.27,-8,1,0),15,subtle,regular,Enum.TextXAlignment.Right)
+			local before=text(strip,"Before",oldText,u(.4,0,0,0),u(.27,-8,1,0),15,subtle,regular,Enum.TextXAlignment.Right)
 			local arrow=icon(strip,"right",pct(.70,.5),13,subtle)
-			local after=text(strip,"After",displayValue(part.After),u(.73,4,0,0),u(.27,-12,1,0),15,self.accent:Lerp(ink,.34),bold)
+			local after=text(strip,"After",newText,u(.73,4,0,0),u(.27,-12,1,0),15,self.accent:Lerp(ink,.34),bold)
 			if long then
 				before.Position,before.Size=px(6,47),u(.5,-19,0,24)
 				after.Position,after.Size=u(.5,13,0,47),u(.5,-19,0,24)
@@ -4227,6 +4259,75 @@ local function orientation(space)
 	return space.X<space.Y and "portrait" or "landscape"
 end
 
+-- Position and the two dragged orientations are separate so returning
+-- to a phone never overwrites a user's desktop placement.
+local function layoutPosition(p)
+	if not p then return false end
+	return {p.X.Scale,p.X.Offset,p.Y.Scale,p.Y.Offset}
+end
+
+local function decodePosition(v,dragged)
+	if v==false then return nil end
+	assert(type(v)=="table" and #v==4)
+	for i,x in pairs(v) do
+		assert(type(i)=="number" and i>=1 and i<=4 and type(x)=="number")
+		if i==1 or i==3 then
+			assert(math.abs(x)<=100 and (not dragged or x==0 or x==1))
+		else
+			assert(math.abs(x)<=1000000 and x%1==0)
+		end
+	end
+	return u(v[1],v[2],v[3],v[4])
+end
+
+local function checkLayoutFlag(win,flag,previous)
+	if flag==nil then return end
+	assert(type(flag)=="string" and #flag>0 and
+		(not win.flags[flag] or (previous and win.flags[flag]==previous.layout)),
+		"Duplicate or invalid layout flag")
+end
+
+local function bindLayout(widget,flag,label)
+	if flag==nil then return end
+	local win=widget.window
+	local setting={layoutLabel=label,flag=flag}
+	function setting:Get()
+		return {
+			Position=layoutPosition(widget.position),
+			Portrait=layoutPosition(widget.locations.portrait),
+			Landscape=layoutPosition(widget.locations.landscape),
+			Collapsed=widget.collapsed,
+		}
+	end
+	function setting:_normalize(v)
+		assert(type(v)=="table" and type(v.Collapsed)==type(widget.collapsed))
+		for key in pairs(v) do
+			assert(key=="Position" or key=="Portrait" or key=="Landscape" or key=="Collapsed")
+		end
+		return {
+			Position=layoutPosition(decodePosition(v.Position,false)),
+			Portrait=layoutPosition(decodePosition(v.Portrait,true)),
+			Landscape=layoutPosition(decodePosition(v.Landscape,true)),
+			Collapsed=v.Collapsed,
+		}
+	end
+	function setting:Set(value)
+		assert(not widget.dead,"Widget has been destroyed")
+		local layout=self:_normalize(value)
+		widget.position=decodePosition(layout.Position,false)
+		widget.locations.portrait=decodePosition(layout.Portrait,true)
+		widget.locations.landscape=decodePosition(layout.Landscape,true)
+		if layout.Collapsed~=nil then widget:SetCollapsed(layout.Collapsed)
+		else win:_refreshHUD() end
+		return self
+	end
+	setting.default=setting:Get()
+	function setting:Reset() return self:Set(self.default) end
+	widget.layout=setting
+	win.flags[flag]=setting
+	table.insert(win.flagOrder,flag)
+end
+
 local function floatAt(owner,node,options,position)
 	local widget=setmetatable({window=owner,Frame=node,opts=options,visible=options.Visible~=false,
 		home=position,position=options.Position,locations={},auto=options.AutoHide~=false},Float)
@@ -4293,6 +4394,11 @@ function Float:Destroy()
 	if self.tick then self.tick:Disconnect() self.tick=nil end
 	local i=table.find(win.floats,self)
 	if i then table.remove(win.floats,i) end
+	if self.layout then
+		local flag=self.layout.flag
+		win.flags[flag]=nil
+		table.remove(win.flagOrder,table.find(win.flagOrder,flag))
+	end
 	if win.hotkeys==self then win.hotkeys=nil end
 	if win.watermark==self then win.watermark=nil end
 	self.Frame:Destroy()
@@ -4339,7 +4445,8 @@ function Float:_drag(handle,clicked)
 	end
 end
 
-function Window:_attachLauncher(position)
+function Window:_attachLauncher(position,layoutFlag)
+	checkLayoutFlag(self,layoutFlag)
 	local f=floatAt(self,self.launcher,{Position=position},function(_,space,size)
 		if self.watermark and self.watermark.visible then
 			if space.X<460 then return u(0,12,1,-size.Y-148) end
@@ -4348,6 +4455,7 @@ function Window:_attachLauncher(position)
 		return u(.5,-size.X/2,0,12)
 	end)
 	self.launcherWidget=f
+	bindLayout(f,layoutFlag,"浮标位置")
 	f:_drag(self.launcher,function() self:SetVisible(true) end)
 	local function avoidWindow()
 		if self.dead then return end
@@ -4410,6 +4518,7 @@ end
 
 function Window:QuickButton(opts)
 	opts=opts or {}
+	checkLayoutFlag(self,opts.LayoutFlag)
 	local target=opts.Target
 	if target then
 		assert(target.group.window==self and type(target:Get())=="boolean","Expected a toggle from this window")
@@ -4429,6 +4538,7 @@ function Window:QuickButton(opts)
 		return u(1,-size.X-12-col*(size.X+8),1,-size.Y-bottom-(i%rows)*(size.Y+8))
 	end,true)
 	widget.quick=true
+	bindLayout(widget,opts.LayoutFlag,opts.Label and (opts.Label.."位置") or "快捷按钮位置")
 	local b=widget.Frame
 	local _,tint=icon(b,opts.Icon or "controls",px(23,22),20,ink)
 	local label=text(b,"Caption",opts.Label or "",px(41,0),u(1,-54,1,0),16,widget.ink,bold)
@@ -4460,9 +4570,11 @@ end
 -- A single optional frame counter per visible watermark.
 function Window:Watermark(opts)
 	opts=opts or {}
+	checkLayoutFlag(self,opts.LayoutFlag,self.watermark)
 	if self.watermark then self.watermark:Destroy() end
 	local widget=hudCard(self,"Watermark",opts,function(_,_,size) return u(1,-size.X-12,0,12) end)
 	self.watermark=widget
+	bindLayout(widget,opts.LayoutFlag,"水印位置")
 	local bar=widget.Frame
 	local _,paint=mark(bar,px(22,20),20)
 	local title=text(bar,"Brand",opts.Title or self.brand.Text,px(39,0),px(74,40),17,widget.ink,bold)
@@ -4621,7 +4733,15 @@ local keyNames={
 	Return="Enter",Insert="Ins",Space="Space",Backquote="`",Semicolon=";",Quote="'",
 	Comma=",",Period=".",Slash="/",BackSlash="\\",Minus="-",Equals="=",LeftBracket="[",RightBracket="]",
 	Zero="0",One="1",Two="2",Three="3",Four="4",Five="5",Six="6",Seven="7",Eight="8",Nine="9",
+	KeypadPeriod="Num.",KeypadDivide="Num/",KeypadMultiply="Num*",KeypadMinus="Num-",
+	KeypadPlus="Num+",KeypadEnter="NumEnt",KeypadEquals="Num=",Print="PrtSc",
+	ScrollLock="ScrLk",NumLock="Num",LeftMeta="LMeta",RightMeta="RMeta",
 }
+local function keyName(key)
+	local num=key:match("^Keypad(%a+)$")
+	if num and keyNames[num] then return "Num"..keyNames[num] end
+	return keyNames[key] or key
+end
 
 local function zenBinds(win,opts)
 	local panel=box(win.safe,"Hotkeys",px(0,0),px(100,56))
@@ -4648,7 +4768,9 @@ local function zenBinds(win,opts)
 	-- replaces its fallback, even when the name itself has stayed the same.
 	local function measureLabel(font)
 		local probe=text(panel,"Measure","",px(0,0),px(1,h),textSize,white)
-		probe.Visible=false
+		-- Invisible instances can retain fallback metrics on a cold start.
+		probe.TextTransparency=1
+		probe.MaxVisibleGraphemes=0
 		probe.TextTruncate=Enum.TextTruncate.None
 		probe.FontFace=font
 		probe:GetPropertyChangedSignal("TextBounds"):Connect(function()
@@ -4675,7 +4797,12 @@ local function zenBinds(win,opts)
 	local list=scroll(surface,"Bindings")
 	list.ScrollBarThickness=2
 	list.ScrollBarImageColor3=white
-	local maxRows=math.max(1,math.floor(opts.MaxRows or math.huge))
+	local function rowLimit(value)
+		if value==nil then return math.huge end
+		assert(type(value)=="number" and value>=1,"Expected a positive row count")
+		return math.floor(value)
+	end
+	local maxRows=rowLimit(opts.MaxRows)
 	local activeOnly=opts.OnlyActive
 	if activeOnly==nil then activeOnly=not opts.ShowUnbound end
 	local requestedScale,showKeys=opts.Scale or 1,opts.ShowKeys==true
@@ -4704,11 +4831,44 @@ local function zenBinds(win,opts)
 		rows[bind]=row
 		return row
 	end
+	-- Keep short values square. Long key names get a single line and only
+	-- expand their own tile, leaving space for the action name.
+	local function fitKey(row,value,cap)
+		if row.value~=value then
+			row.value=value
+			row.key.Text,row.shade.Text=value,UI.Escape(plain(value))
+		end
+		local width=h
+		local readable=plain(value)
+		local compact=(utf8.len(readable) or #readable)<=1 or readable:match("^%d%d?%d?$")~=nil
+		local size=textSize
+		if not compact then
+			if not row.keyMeasure then row.keyMeasure=measureLabel(face) end
+			local natural=math.max(1,widthOf(row.keyMeasure,value))
+			width=math.clamp(math.ceil(natural*.72)+24,h,math.max(h,math.min(152,cap-108)))
+			size=math.clamp(math.floor((width-22)*textSize/natural),18,32)
+		end
+		row.short,row.fontSize=compact,size
+		return width
+	end
+	local function alignKey(row)
+		if not row.slot.Visible or not row.tile.Visible then return end
+		local compact=row.short and row.tileWidth==h
+		local size=compact and textSize or math.min(row.fontSize,32)
+		if row.compact==compact and row.keySize==size then return end
+		row.compact,row.keySize=compact,size
+		for _,v in ipairs({row.key,row.shade}) do
+			v.TextScaled=compact
+			v.TextWrapped=compact
+			v.TextSize=size
+		end
+	end
 	local function align(row)
 		local tile=row.tile
-		local offset=tile.Visible and h+gap or 0
+		local offset=tile.Visible and row.tileWidth+gap or 0
 		local edge=right and 1 or 0
-		tile.Position=u(edge,-edge*h,0,0)
+		tile.Size=px(row.tileWidth,h)
+		tile.Position=u(edge,-edge*row.tileWidth,0,0)
 		row.name.Position=u(edge,right and (-row.width) or offset,0,0)
 		row.name.Size=px(row.width-offset,h)
 		row.node.AnchorPoint=Vector2.new(edge,0)
@@ -4721,6 +4881,7 @@ local function zenBinds(win,opts)
 		if drag and not widget.dragging then side=drag.X.Scale==1 end
 		if right==side then return end
 		right=side
+		list.VerticalScrollBarPosition=right and Enum.VerticalScrollBarPosition.Left or Enum.VerticalScrollBarPosition.Right
 		local centerX=pad+iconWidth/2
 		sun.Position=u(right and 1 or 0,right and -centerX or centerX,.5,-4)
 		sunShadow.Position=sun.Position
@@ -4758,6 +4919,7 @@ local function zenBinds(win,opts)
 			if row.removing and t==1 then
 				rows[bind]=nil
 				row.measure:Destroy()
+				if row.keyMeasure then row.keyMeasure:Destroy() end
 				row.node:Destroy()
 			else
 				row.node.Position=u(right and 1 or 0,right and row.dx or -row.dx,0,row.y)
@@ -4795,6 +4957,11 @@ local function zenBinds(win,opts)
 	widget.draw=function()
 		local now=os.clock()
 		local space=win.safe.AbsoluteSize
+		-- CanvasPosition is in screen pixels. Keep the first visible binding
+		-- at its existing offset when a row above it enters or leaves.
+		local pitch=h+gap
+		local top=list.CanvasPosition.Y/scale
+		local anchor=top>0 and ordered[math.floor(top/pitch)+1] or nil
 		local available=math.max(1,math.min(space.X-16,opts.Width or math.huge))
 		-- Fit a title, one full row and enough space for a readable label.
 		scale=math.min(math.clamp(requestedScale,.3,3),math.max(.3,(space.X-16)/384),
@@ -4803,6 +4970,7 @@ local function zenBinds(win,opts)
 		local cap=math.max(120,math.floor(available/scale))
 		if titleMeasure.Text~=title.Text then shadow.Text=UI.Escape(plain(title.Text)) end
 		local widest=math.min(cap,2*pad+indent+widthOf(titleMeasure,title.Text))
+		local keyColumn=h
 		table.clear(ordered)
 		for index,bind in ipairs(win.bindings) do
 			local key,enabled,active=hotkeyState(win,bind,opts,activeOnly)
@@ -4827,17 +4995,15 @@ local function zenBinds(win,opts)
 			row.node.Interactable=enabled and key~="None"
 			row.tile.Visible=row.node.Interactable and (active or showKey)
 			row.pill.Visible,row.slot.Visible=not showKey,showKey
-			local value=bind.hotkeyValue
-			if type(value)=="table" then value=value:Get() end
-			value=value~=nil and tostring(value) or keyNames[key] or key
-			if value~=row.value then
-				row.value=value
-				row.key.Text,row.shade.Text=value,UI.Escape(plain(value))
+			row.tileWidth=h
+			row.keyName=showKey and bind.hotkeyValue==nil
+			if showKey and row.tile.Visible then
+				local value=bind.hotkeyValue
+				if type(value)=="table" then value=value:Get() end
+				value=value~=nil and tostring(value):gsub("[\r\n]+"," ") or keyName(key)
+				row.tileWidth=fitKey(row,value,cap)
+				if row.keyName then keyColumn=math.max(keyColumn,row.tileWidth) end
 			end
-			local extra=row.tile.Visible and h+gap or 0
-			row.width=math.min(cap,row.nameWidth+2*pad+extra)
-			row.node.Size=px(row.width,h)
-			widest=math.max(widest,row.width)
 			table.insert(ordered,row)
 		end
 		table.sort(ordered,function(a,b)
@@ -4847,8 +5013,23 @@ local function zenBinds(win,opts)
 		local reserve=UserInputService.TouchEnabled and 148 or 8
 		local limit=math.min(maxRows,math.max(1,math.floor(((space.Y-reserve)/scale-h)/(h+gap))))
 		local count=#ordered
+		local index=anchor and table.find(ordered,anchor)
+		local delta=index and (index-1)*pitch-anchor.toY or 0
+		local nextTop=math.clamp(top+delta,0,math.max(0,count-limit)*pitch)
+		local gutter=count>limit and 8 or 0
 		for i,row in ipairs(ordered) do
-			local y=(i-1)*(h+gap)
+			-- Align key names without stretching numeric badges or switches.
+			if row.keyName then row.tileWidth=keyColumn end
+			alignKey(row)
+			local extra=row.tile.Visible and row.tileWidth+gap or 0
+			row.width=math.min(cap-gutter,row.nameWidth+2*pad+extra)
+			row.node.Size=px(row.width,h)
+			widest=math.max(widest,row.width+gutter)
+			local y=(i-1)*pitch
+			if row.y and nextTop~=top then
+				row.y+=nextTop-top
+				row.fromY,row.shift=row.y,now
+			end
 			if row.toY~=y then
 				row.y=row.y or y
 				row.fromY,row.toY,row.shift=row.y,y,now
@@ -4861,11 +5042,17 @@ local function zenBinds(win,opts)
 		list.Interactable=not widget.collapsed
 		body=math.min(count,limit)*(h+gap)
 		list.CanvasSize=px(0,math.max(0,count*(h+gap)-gap))
-		if not scrollable and list.CanvasPosition.Y~=0 then list.CanvasPosition=Vector2.zero end
 		if widest~=targetWidth then
 			startWidth,targetWidth,startTime=width==0 and widest or width,widest,now
 		end
 		step()
+		local offset=math.round(nextTop*scale)
+		if list.CanvasPosition.Y~=offset then list.CanvasPosition=Vector2.new(0,offset) end
+	end
+	function widget:SetMaxRows(value)
+		maxRows=rowLimit(value)
+		win:_refreshHUD()
+		return self
 	end
 	function widget:SetScale(value)
 		requestedScale=math.clamp(value,.3,3)
@@ -4991,15 +5178,17 @@ end
 
 function Window:Hotkeys(opts)
 	opts=opts or {}
+	checkLayoutFlag(self,opts.LayoutFlag,self.hotkeys)
 	if self.hotkeys then self.hotkeys:Destroy() end
 	local glassStyle=opts.Style=="Glass" or (opts.Style==nil and opts.Theme=="Light")
 	local widget=glassStyle and glassBinds(self,opts) or zenBinds(self,opts)
 	self.hotkeys=widget
+	bindLayout(widget,opts.LayoutFlag,"快捷键布局")
 	self:_refreshHUD()
 	return widget
 end
 Window.HotKeys=Window.Hotkeys
 
-UI.Version="1.5.2"
+UI.Version="1.5.3"
 UI.Icon=icon
 return UI
