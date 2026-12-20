@@ -8,6 +8,12 @@
   <a href="https://golt.gitbook.io/aster-ui/"><strong>GitBook 文档</strong></a> · <a href="#快速接入">快速接入</a> · <a href="https://golt.gitbook.io/aster-ui/gallery">图集</a> · <a href="src/main.luau">源码</a>
 </p>
 
+## 3D 模型预览
+
+**1.7.0** 新增 [ViewportFrame 控件](docs/viewport.md)。拖动模型查看不同角度，点加减按钮缩放，点取景框复位。预览使用独立相机，支持桌面和手机。
+
+[![相机模型的实时预览，右侧可调整自动旋转、光照与背景](docs/screenshots/Aster-Viewport.jpg)](docs/viewport.md)
+
 ## 手机布局
 
 **1.6.0** 用主题色标出当前标签，放大分组标题，减淡辅助文字。手机默认使用紧凑布局。竖屏下相邻的短开关可以并排，横屏下两列会用足屏幕宽度。
@@ -45,12 +51,14 @@
 
 ### Roblox Studio
 
-1. 在 `ReplicatedStorage` 中创建名为 `AsterUI` 的 `ModuleScript`，粘贴 [src/main.luau](src/main.luau) 的全部内容。
+1. 下载 [AsterUI.rbxm](https://raw.githubusercontent.com/Zhoufuz/AsterUI/main/AsterUI.rbxm)，在 Studio 中将整个模块导入 `ReplicatedStorage`。升级时替换旧模块，保留新模块下的 `ViewportFrame` 子模块。
 2. 在 `StarterPlayer → StarterPlayerScripts` 中创建 `LocalScript`，用 `require` 导入模块。
 
 ```luau
 local ui = require(game:GetService("ReplicatedStorage"):WaitForChild("AsterUI"))
 ```
+
+如需自行打包，在仓库根目录运行 `lune run tools/build.luau`。打包脚本会把单文件源码拆成符合 Studio 脚本长度限制的模块，并验证导出结果。
 
 ### Executor
 

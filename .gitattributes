@@ -3,3 +3,4 @@
 *.yaml text eol=lf
 *.png binary
 *.rbxl binary
+*.rbxm binary

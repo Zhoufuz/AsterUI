@@ -1,4 +1,4 @@
--- Aster UI · v1.6.0 · Client ModuleScript
+-- Aster UI · v1.7.0 · Client ModuleScript
 -- In Roblox Studio, require ReplicatedStorage.AsterUI from a LocalScript.
 local TweenService = game:GetService("TweenService")
 local Players = game:GetService("Players")
@@ -144,6 +144,7 @@ end
 
 -- Small line icons in local 24 by 24 coordinates. No image IDs or HTTP calls.
 local paths = {
+	cube={{12,2,21,7,21,17,12,22,3,17,3,7,12,2},{3,7,12,12,21,7},{12,12,12,22}},
 	person={{12,7.5,4},{4,21,4,19,6,16,9,15,15,15,18,16,20,19,20,21}},
 	clock={{12,12,9},{12,6,12,12,16,14}},
 	ping={{4,19,4,16},{9,19,9,12},{14,19,14,8},{19,19,19,4}},
@@ -3822,6 +3823,248 @@ local function active(c)
 		and win.frame.Visible and group.page==win.current and not win.slide and not win.popup and #win.layers==0
 end
 
+-- @studio ViewportFrame Group,finite,attach,box,px,u,white,bold,ink,new,stroke,line,full,rgb,corner,text,subtle,medium,active,move,button,icon,pct,muted,feedback
+-- Bounds ignore invisible rig roots and include rotated parts, even in tools or folders.
+local function previewBounds(root)
+	local lo,hi
+	local function include(part)
+		if not part:IsA("BasePart") or part.Transparency>=1 then return end
+		local cf,s=part.CFrame,part.Size*.5
+		local span=cf.XVector:Abs()*s.X+cf.YVector:Abs()*s.Y+cf.ZVector:Abs()*s.Z
+		local a,b=cf.Position-span,cf.Position+span
+		lo,hi=lo and lo:Min(a) or a,hi and hi:Max(b) or b
+	end
+	include(root)
+	for _,part in ipairs(root:GetDescendants()) do include(part) end
+	if lo then return (lo+hi)*.5,(hi-lo)*.5 end
+end
+
+local function previewCopy(source)
+	assert(typeof(source)=="Instance" and (source:IsA("BasePart") or source:IsA("Model")
+		or source:IsA("Tool") or source:IsA("Folder")),"ViewportFrame expects a Model, BasePart, Tool or Folder")
+	-- Characters often opt out of cloning. Restore the root before doing any UI work.
+	local archived=source.Archivable
+	if not archived then source.Archivable=true end
+	local ok,model=pcall(function() return source:Clone() end)
+	if not archived then source.Archivable=false end
+	assert(ok and model,"Could not clone preview model")
+	for _,v in ipairs(model:GetDescendants()) do
+		if v:IsA("LuaSourceContainer") or v:IsA("Sound") then v:Destroy() end
+	end
+	local target,half=previewBounds(model)
+	if not target then
+		model:Destroy()
+		error("ViewportFrame needs at least one visible part",3)
+	end
+	return model,target,half
+end
+
+function Group:ViewportFrame(opts)
+	opts=table.clone(opts or {})
+	opts.Label=opts.Label or "模型预览"
+	local win=self.window
+	local height=opts.Height or (win.compact and 242 or 278)
+	local yaw,pitch,zoom=opts.Yaw or -26,opts.Pitch or 16,opts.Zoom or 1
+	local fov,speed=opts.FieldOfView or 35,opts.RotationSpeed or 24
+	assert(finite(height) and height>=140,"ViewportFrame Height must be at least 140")
+	assert(finite(fov) and fov>=10 and fov<=100,"FieldOfView must be 10..100")
+	assert(finite(speed),"Invalid RotationSpeed")
+	local function pose(y,p,z)
+		assert(finite(y) and finite(p) and finite(z),"Invalid preview angle or zoom")
+		return Vector3.new(y,math.clamp(p,-85,85),math.clamp(z,.5,3))
+	end
+	local home=pose(yaw,pitch,zoom)
+	local model,target,half
+	if opts.Model then model,target,half=previewCopy(opts.Model) end
+	local row,label=self:_row(opts,height)
+	local c=attach(self,row,opts)
+	local interactive=opts.Interactive~=false
+	label.Size,label.TextSize,label.Font,label.TextColor3=u(1,interactive and -204 or -40,0,48),19,bold,ink
+	local stage=box(row,"Stage",px(16,48),u(1,-32,1,-62),white,14)
+	local gradient=new("UIGradient",stage,{Rotation=65})
+	local rim=stroke(stage,line,.43)
+	local viewport=new("ViewportFrame",stage,{Name="ViewportFrame",Size=full,BackgroundTransparency=1,
+		BorderSizePixel=0,Ambient=opts.Ambient or rgb(172,176,184),LightColor=opts.LightColor or rgb(255,246,231),
+		LightDirection=opts.LightDirection or Vector3.new(-.6,-1,.75)})
+	corner(viewport,14)
+	local world=new("WorldModel",viewport,{Name="World"})
+	local camera=new("Camera",viewport,{Name="Camera",CameraType=Enum.CameraType.Scriptable,FieldOfView=fov})
+	viewport.CurrentCamera=camera
+	c.ViewportFrame,c.Camera,c.WorldModel=viewport,camera,world
+	local empty=text(stage,"Empty",opts.EmptyText or "暂无模型",px(12,0),u(1,-24,1,0),16,subtle,medium,Enum.TextXAlignment.Center)
+	local view=new("Vector3Value",row,{Name="View",Value=home})
+	local tools=box(row,"Tools",u(1,-180,0,5),px(164,38))
+	local percent=text(tools,"Percent","",px(34,0),px(52,38),16,ink,bold,Enum.TextXAlignment.Center)
+	local dragging,origin,spin
+	local targetZoom=home.Z
+	local auto=opts.AutoRotate==true
+	local resume=0
+	local function render()
+		if not model then return end
+		local size=viewport.AbsoluteSize
+		if size.X<1 or size.Y<1 then return end
+		local v=view.Value
+		local a,b=math.rad(v.X),math.rad(v.Y)
+		local dir=Vector3.new(math.sin(a)*math.cos(b),math.sin(b),-math.cos(a)*math.cos(b))
+		local basis=CFrame.lookAt(Vector3.zero,-dir)
+		-- Fit the eight corners to both axes of the perspective frustum.
+		local ty=math.tan(math.rad(camera.FieldOfView)*.5)*.86
+		local tx=ty*size.X/size.Y
+		local distance,near=0,0
+		if auto and speed~=0 then
+			-- Bound all headings by a cylinder so a turntable never pumps the zoom.
+			local radius=math.sqrt(half.X^2+half.Z^2)
+			local h,s,t=half.Y,math.abs(math.sin(b)),math.cos(b)
+			near=radius*t+h*s
+			distance=math.max(radius*math.sqrt(t*t+1/(tx*tx))+h*s,
+				radius*math.abs(t-s/ty)+h*(s+t/ty),radius*(t+s/ty)+h*math.abs(s-t/ty))
+		else
+			for x=-1,1,2 do
+				for y=-1,1,2 do
+					for z=-1,1,2 do
+						local p=basis:VectorToObjectSpace(half*Vector3.new(x,y,z))
+						distance=math.max(distance,p.Z+math.max(math.abs(p.X)/tx,math.abs(p.Y)/ty))
+						near=math.max(near,p.Z)
+					end
+				end
+			end
+		end
+		camera.CFrame=basis+target+dir*math.max(near+.55,distance/v.Z)
+		camera.Focus=CFrame.new(target)
+		percent.Text=tostring(math.round(v.Z*100)).."%"
+	end
+	view.Changed:Connect(render)
+	viewport:GetPropertyChangedSignal("AbsoluteSize"):Connect(render)
+	camera:GetPropertyChangedSignal("FieldOfView"):Connect(render)
+	local function updateSpin()
+		if spin then spin:Disconnect() spin=nil end
+		if not (auto and model and speed~=0) then return end
+		spin=game:GetService("RunService").PreRender:Connect(function(dt)
+			if dragging or win.speed==0 or not active(c) or not win.gui.Enabled or os.clock()<resume then return end
+			local body=self.page.body
+			local y=stage.AbsolutePosition.Y-body.AbsolutePosition.Y
+			if y>=body.AbsoluteSize.Y or y+stage.AbsoluteSize.Y<=0 then return end
+			local v=view.Value
+			view.Value=Vector3.new((v.X+speed*dt+180)%360-180,v.Y,v.Z)
+		end)
+	end
+	row.Destroying:Connect(function()
+		if spin then spin:Disconnect() spin=nil end
+		model=nil
+	end)
+	local function aim(v,animate)
+		targetZoom=v.Z
+		resume=os.clock()+(animate and .9 or 0)
+		move(view,animate and win.speed or 0,{Value=v})
+	end
+	local function display()
+		if model then model.Parent=world end
+		empty.Visible=model==nil
+		tools.Visible=interactive and model~=nil
+		viewport.Visible=model~=nil
+		render()
+		updateSpin()
+	end
+	function c:SetModel(source)
+		local nextModel,centerPoint,extent
+		if source~=nil then nextModel,centerPoint,extent=previewCopy(source) end
+		if dragging then self:_deactivate() end
+		if model then model:Destroy() end
+		model,target,half=nextModel,centerPoint,extent
+		aim(home,false)
+		display()
+		if model then
+			viewport.ImageTransparency=.65
+			move(viewport,win.speed,{ImageTransparency=0})
+		end
+		return self
+	end
+	function c:Clear() return self:SetModel(nil) end
+	function c:GetModel() return model end
+	function c:Refresh()
+		if model then
+			local point,extent=previewBounds(model)
+			if point then target,half=point,extent render() end
+		end
+		return self
+	end
+	function c:GetView()
+		local v=view.Value
+		return v.X,v.Y,v.Z
+	end
+	function c:SetView(y,p,z)
+		aim(pose(y,p,z or view.Value.Z),false)
+		return self
+	end
+	function c:SetZoom(z)
+		return self:SetView(view.Value.X,view.Value.Y,z)
+	end
+	function c:ResetView()
+		aim(home,false)
+		return self
+	end
+	function c:SetAutoRotate(enabled,rate)
+		if rate~=nil then assert(finite(rate),"Invalid RotationSpeed") speed=rate end
+		auto=enabled==true
+		render()
+		updateSpin()
+		return self
+	end
+	local function theme(color)
+		local tint=opts.BackgroundColor3 or color:Lerp(white,.83)
+		gradient.Color=ColorSequence.new(tint:Lerp(white,.62),tint)
+		percent.TextColor3=color:Lerp(ink,.42)
+	end
+	win:_bind(theme)
+	function c:SetBackground(color)
+		opts.BackgroundColor3=color
+		theme(win.accent)
+		return self
+	end
+	if interactive then
+		local function tool(name,x,symbol,delta)
+			local b=button(tools,name,px(x,1),px(36,36),white,11)
+			stroke(b,line,.42)
+			local glyph=icon(b,symbol,pct(.5,.5),18,muted)
+			feedback(b,glyph)
+			b.Activated:Connect(function()
+				if not active(c) or not model then return end
+				local v=view.Value
+				aim(delta and pose(v.X,v.Y,targetZoom+delta) or home,true)
+			end)
+		end
+		tool("ZoomOut",0,"minus",-.25)
+		tool("ZoomIn",84,"plus",.25)
+		tool("Reset",128,"focus")
+		local drag=new("UIDragDetector",viewport,{ResponseStyle=Enum.UIDragDetectorResponseStyle.CustomOffset,
+			DragStyle=Enum.UIDragDetectorDragStyle.TranslatePlane,Enabled=c.enabled})
+		local function release()
+			if not dragging then return end
+			dragging=nil
+			resume=os.clock()+1.2
+			move(rim,win.speed,{Color=line,Transparency=.43})
+		end
+		drag.DragStart:Connect(function(at)
+			if not active(c) or not model then return end
+			dragging,origin=at,view.Value
+			aim(origin,false)
+			move(rim,win.speed,{Color=win.accent,Transparency=.04})
+		end)
+		drag.DragContinue:Connect(function(at)
+			if not dragging or not active(c) then return end
+			local delta=at-dragging
+			local size=viewport.AbsoluteSize
+			view.Value=pose(origin.X+delta.X*220/math.max(1,size.X),origin.Y+delta.Y*130/math.max(1,size.Y),origin.Z)
+		end)
+		drag.DragEnd:Connect(release)
+		c._deactivate=release
+	end
+	display()
+	return c
+end
+Group.Viewport=Group.ViewportFrame
+-- @endstudio
+
 function Group:Rating(opts)
 	opts=table.clone(opts)
 	opts.Default=opts.Default or 0
@@ -5292,6 +5535,6 @@ function Window:Hotkeys(opts)
 end
 Window.HotKeys=Window.Hotkeys
 
-UI.Version="1.6.0"
+UI.Version="1.7.0"
 UI.Icon=icon
 return UI

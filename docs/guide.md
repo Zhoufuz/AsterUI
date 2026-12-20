@@ -10,8 +10,8 @@ description: 导入 Aster UI，创建第一个可以交互的设置窗口。
 
 {% tabs %}
 {% tab title="Roblox Studio" %}
-1. 在 `ReplicatedStorage` 下创建名为 `AsterUI` 的 `ModuleScript`。
-2. 将 [src/main.luau](https://github.com/Zhoufuz/AsterUI/blob/main/src/main.luau) 的完整内容复制到模块中。私有仓库需要访问权限。
+1. 下载 [AsterUI.rbxm](https://raw.githubusercontent.com/Zhoufuz/AsterUI/main/AsterUI.rbxm)。从 1.7 起，单文件源码超过了 Studio 写入单个脚本的长度限制。
+2. 在 Studio 的资源管理器中右键点击 `ReplicatedStorage`，选择从文件插入，选中刚下载的模型。确认其中只有一个名为 `AsterUI` 的模块，并保留它下面的 `ViewportFrame` 子模块。升级时请替换整个旧模块。
 3. 在 `StarterPlayer → StarterPlayerScripts` 下创建 `LocalScript`，写入以下代码。
 
 ```luau

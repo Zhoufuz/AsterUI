@@ -8,6 +8,7 @@
   * [悬浮组件与富文本](hud.md)
 * [组件速查](reference.md)
   * [紧凑布局与交互控件](compact.md)
+  * [3D 模型预览](viewport.md)
   * [按钮、菜单与弹窗](buttons.md)
   * [通知队列](notifications.md)
   * [输入框与校验](input.md)

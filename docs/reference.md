@@ -9,6 +9,7 @@
 | `page:Group(title, icon, opts)` | 宽屏双列，窄屏纵向排列。短开关可并排，详见[紧凑布局](compact.md)。支持 `Collapsible`、`Collapsed`、`group:Collapse(bool)`。 |
 | `page:Custom(height)` | 返回可放置自定义内容的 Frame。 |
 | `page:Actions(list)` | 页脚左右两个操作，右侧按钮设置 `Primary=true`。 |
+| [`ViewportFrame`](viewport.md) | 用独立相机预览模型。支持拖动旋转、缩放、自动旋转、复位和运行时更换模型。 |
 | [`Tags`、`ListBox`](compact.md) | 自由输入标签、常驻单选或多选列表。支持数量限制、筛选和配置保存。 |
 | [`Rating`、`HoldButton`](compact.md) | 五星评分和长按确认。提前松开、移出或切页会取消长按。 |
 | [`Banner`、`Table`](compact.md) | 可关闭的行内提示和支持排序、分页的表格。 |
