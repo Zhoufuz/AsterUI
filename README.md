@@ -1,63 +1,78 @@
-# Aster UI 1.3
+# Aster UI
 
-Roblox 客户端 UI 库，使用 Luau 编写。浅色磨砂窗口可以拖动、收起和切换主题。示例包含 12 个标签，窄屏会把双栏切换为单栏。
+适用于 Roblox 客户端的 Luau UI 库。一个模块即可创建可拖动的磨砂窗口，支持标签导航、控件搜索、按键绑定、弹窗和通知。
 
-![带刻度的滑块、精确数值输入与拖动开关](Aster.png)
+[源码](src/main.luau) · [快速示例](examples/Quickstart.client.luau) · [Studio 示例工程](examples/AsterDemo.rbxl) · [中文手册](docs/guide.md)
 
-## 运行示例
+## 导入 UI
 
-用 Roblox Studio 打开 [AsterDemo.rbxl](AsterDemo.rbxl)，点击 Play。默认进入“外观”页。点主题色打开调色盘，拖动开关或直接输入滑块数值。点击顶部数字按钮可以直达全部 12 页。
+按运行环境选择一种方式。两种方式都将模块赋给 `ui`，共用下方的窗口示例。
 
-- 点标题栏的放大镜搜索标签、控件和页脚动作。可输入“颜色”试试，上下键选择、回车定位。第 3 页能绑定查找快捷键。
-- 第 6 页演示多选下拉框。输入关键字后可以选中匹配项，点“确定”保留更改。收起后点击标签上的叉号可单独移除。
-- 第 7 页编辑通知并预览。第 8 页用 RGB 滑块微调主题色，支持 HEX 输入、原色还原和最近用色。
-- 第 9 页演示双滑块。调整上下限会同步改变进度滑块的可用范围。长按加减按钮可以连续调整步长。
-- 第 10 页管理会话预设和配置文本。导入前可检查差异，导入后可撤销和重做。第 12 页可以试用长列表选择透明度。
+### Roblox Studio
 
-| 功能 | 示例 |
+1. 在 `ReplicatedStorage` 下创建名为 `AsterUI` 的 `ModuleScript`，粘贴 [src/main.luau](src/main.luau) 的完整内容。
+2. 在 `StarterPlayer → StarterPlayerScripts` 下创建 `LocalScript`，用 `require` 导入模块。
+
+```luau
+local ui = require(game:GetService("ReplicatedStorage"):WaitForChild("AsterUI"))
+```
+
+### Executor
+
+```luau
+local ui = loadstring(game:HttpGet("https://raw.githubusercontent.com/Zhoufuz/AsterUI/refs/heads/main/src/main.luau"))()
+```
+
+此方式需要运行环境支持 `loadstring` 和 `game:HttpGet`，并且源码可以公开读取。链接跟随 `main` 分支更新。
+
+## 创建第一个窗口
+
+把下面的代码接在导入语句后面。使用 Studio 时也可以直接复制 [完整 LocalScript](examples/Quickstart.client.luau)。
+
+```luau
+local window = ui.new({Name = "AsterQuickstart", Title = "Aster", Opacity = 0.8})
+local page = window:Tab("设置")
+local group = page:Group("窗口", "sliders")
+
+group:Toggle({
+    Label = "显示投影", Default = true,
+    Changed = function(on) window:SetShadow(on) end,
+})
+
+group:Slider({
+    Label = "不透明度", Min = 35, Max = 100, Default = 80, Unit = "%",
+    Changed = function(value) window:SetGlass(value / 100) end,
+})
+
+group:Keybind({Label = "显示或隐藏窗口", WindowToggle = true})
+```
+
+快捷键默认是 `None`。点键位后按一个键完成绑定，再点一次取消监听。监听时按 Backspace 或 Delete 可清除绑定。
+
+## 预览
+
+用 Roblox Studio 打开 [AsterDemo.rbxl](examples/AsterDemo.rbxl)，点击 Play。示例包含 12 个标签，点击标题栏的放大镜即可搜索控件。完整示例代码见 [AsterDemo.client.luau](examples/AsterDemo.client.luau)。
+
+![Aster UI 示例窗口，包含主题色、透明度和背景效果](docs/screenshots/Aster.png)
+
+| 功能 | 预览 |
 | --- | --- |
-| 查找与配置 | [快速查找](Aster-Find.png) · [预设管理](Aster-Profiles.png) · [导入预览](Aster-Review.png) |
-| 调色和数值 | [调色盘](Aster-ColorPicker.png) · [RGB 微调](Aster-RGB.png) · [区间滑块](Aster-Range.png) |
-| 输入 | [单行与多行编辑](Aster-Input.png) · [搜索下拉](Aster-Search.png) · [多选](Aster-MultiSelect.png) |
-| 操作 | [主次按钮](Aster-Buttons.png) · [二级菜单](Aster-Submenu.png) · [弹窗](Aster-Dialog.png) |
-| 窗口 | [按键绑定](Aster-Keys.png) · [标签导航](Aster-Tabs.png) · [通知队列](Aster-Notifications.png) |
-| 手机模拟 | [竖屏](Aster-Mobile.png) · [横屏](Aster-Landscape.png) |
+| 导航与输入 | [快速查找](docs/screenshots/Aster-Find.png) · [输入框](docs/screenshots/Aster-Input.png) · [多选下拉框](docs/screenshots/Aster-MultiSelect.png) |
+| 调色与数值 | [调色盘](docs/screenshots/Aster-ColorPicker.png) · [RGB 微调](docs/screenshots/Aster-RGB.png) · [区间滑块](docs/screenshots/Aster-Range.png) |
+| 交互 | [主次按钮](docs/screenshots/Aster-Buttons.png) · [二级菜单](docs/screenshots/Aster-Submenu.png) · [弹窗](docs/screenshots/Aster-Dialog.png) · [通知](docs/screenshots/Aster-Notifications.png) |
+| 配置与布局 | [预设](docs/screenshots/Aster-Profiles.png) · [导入预览](docs/screenshots/Aster-Review.png) · [手机竖屏](docs/screenshots/Aster-Mobile.png) · [手机横屏](docs/screenshots/Aster-Landscape.png) |
 
-## 接入项目
+示例中的外观预设仅在本次运行内有效。要跨会话使用，可在“预设”页导出 JSON，下次导入时先核对改动。
 
-把 [AsterUI.luau](AsterUI.luau) 放入 ReplicatedStorage，创建名为 `AsterUI` 的 ModuleScript。在 StarterPlayerScripts 新建 LocalScript，加入以下代码。
+## 仓库结构
 
-```lua
-local UI = require(game:GetService("ReplicatedStorage"):WaitForChild("AsterUI"))
-local win = UI.new({Title = "Aster", Opacity = 0.78})
-local page = win:Tab("设置")
-local group = page:Group("个人设置", "sliders")
-local name = group:Input({
-    Label = "预设名称", Style = "Stacked", Icon = "type",
-    MaxLength = 16, Placeholder = "填写名称",
-    Validate = function(s) return s:match("%S") ~= nil, "请输入名称" end,
-})
-local tone = group:MultiSelect({
-    Label = "效果", Options = {"投影", "虚化", "动画"}, Default = {"投影", "虚化"},
-})
-group:Button({Label = "预览", Activated = function()
-    if not name:Commit() then name:Focus() return end
-    win:Notify({Title = name:Get(), Message = table.concat(tone:Get(), "、")})
-end})
-group:Keybind({Label = "显示或隐藏", WindowToggle = true})
-```
+| 目录 | 内容 |
+| --- | --- |
+| [src/](src/) | UI 库入口 `main.luau` |
+| [examples/](examples/) | 快速示例、完整 Demo 脚本和 Studio 工程 |
+| [docs/](docs/) | [控件与配置手册](docs/guide.md) 和 [界面截图](docs/screenshots/) |
+| [tests/](tests/) | [客户端回归测试](tests/AsterTests.luau)，[运行方法](docs/guide.md#回归测试) |
 
-快捷键默认未绑定。示例中的背景虚化、聊天和移动控件管理由 [AsterDemo.client.luau](AsterDemo.client.luau) 负责。预设只在本次运行有效。自定义控件使用 Roblox 原生图形和文本对象，图标由代码绘制。
+## 许可证
 
-[中文使用手册](AsterUI-使用手册.md) 包含组件参数、配置导入导出和回调说明。
-
-## 测试
-
-在示例工程的 Play 模式下，从 Studio 客户端命令栏运行以下代码。[AsterTests](AsterTests.luau) 会创建临时窗口，依次测试导航、通知、表单、按键绑定、弹窗和配置，结束后销毁这些窗口。v1.3.0 预期返回 380。
-
-```lua
-local r = game:GetService("ReplicatedStorage")
-print(require(r.AsterTests)(require(r.AsterUI)))
-```
-
-采用 [MIT 许可证](LICENSE)。
+[MIT](LICENSE)

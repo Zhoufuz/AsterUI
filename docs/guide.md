@@ -1,11 +1,13 @@
 # Aster UI 1.3 使用手册
 
-打开 `AsterDemo.rbxl`，在 Studio 点击 Play，默认进入第 1 页“外观”。第 6 页可试用多选下拉框与搜索，第 7 页可编辑通知，第 8 页可微调 RGB，第 9 页可拖动区间滑块。第 3 页演示按键，第 4 页演示弹窗，第 5 页演示分体按钮和嵌套菜单。点击标题栏里的数字打开全部 12 个标签。
+[返回项目首页](../README.md) · [库源码](../src/main.luau) · [快速示例](../examples/Quickstart.client.luau)
+
+打开 [AsterDemo.rbxl](../examples/AsterDemo.rbxl)，在 Studio 点击 Play，默认进入第 1 页“外观”。第 6 页可试用多选下拉框与搜索，第 7 页可编辑通知，第 8 页可微调 RGB，第 9 页可拖动区间滑块。第 3 页演示按键，第 4 页演示弹窗，第 5 页演示分体按钮和嵌套菜单。点击标题栏里的数字打开全部 12 个标签。
 
 ## 接入已有游戏
 
-1. 在 ReplicatedStorage 里创建名为 `AsterUI` 的 ModuleScript，把 `AsterUI.luau` 的内容放进去。
-2. 在 StarterPlayer → StarterPlayerScripts 创建一个 LocalScript，使用下面的代码。完整展厅的源码是 `AsterDemo.client.luau`。
+1. 在 ReplicatedStorage 里创建名为 `AsterUI` 的 ModuleScript，把 [src/main.luau](../src/main.luau) 的完整内容粘贴进去。
+2. 在 StarterPlayer → StarterPlayerScripts 创建一个 LocalScript，使用下面的代码。完整示例见 [AsterDemo.client.luau](../examples/AsterDemo.client.luau)。
 3. UI 在客户端运行。示例会在面板打开时隐藏聊天和移动控件、给相机添加模糊，关闭时恢复。基础库不负责修改这些游戏设置。
 
 ```lua
@@ -31,6 +33,8 @@ nextTab:Group("外观", "window"):Slider({
 
 ## 快速查找
 
+[全部标签](screenshots/Aster-Tabs.png) · [控件搜索](screenshots/Aster-Find.png)
+
 点窗口标题栏的放大镜。输入“颜色”可找到主题色和调色控件，输入“图像 相机”这样的多词查询时，结果需同时包含各关键词。按上下键移动，按回车或点击一行定位到目标。定位会展开折叠分组并滚动到该控件，不会执行查到的按钮操作。空白查询优先显示最近访问的 5 个目标，记录只保留在当前窗口。
 
 ```lua
@@ -51,6 +55,8 @@ if hits[1] then win:Reveal(hits[1]) end
 - 第 3 页可以设置查找快捷键，默认未绑定。第 12 页“窗口不透明度”使用可搜索的长列表，修改后与第 1 页的滑块同步。
 
 ## 按键
+
+[按键设置预览](screenshots/Aster-Keys.png)
 
 - `group:Keybind({Label="窗口",WindowToggle=true})` 控制窗口显隐。关闭窗口后仍然能按键重开。也可以点屏幕上方的浮动图标。
 - `group:Keybind({Label="声音",Target=sound})` 切换已有布尔控件。用 `Activated=function(key) ... end` 接收独立动作。两种写法都能配合 `Changed` 监听绑定值的变更。
@@ -138,6 +144,8 @@ end})
 - `field:Focus()` 开始输入，`field:Cancel()` 放弃草稿，`field:SetPlaceholder(s)` 设置占位文字，`field:SetError(s)` 设置行内提示，传 nil 清除。通过 `field.TextBox` 读取选区或设置光标。
 
 ## 下拉菜单与多选
+
+[单选下拉框](screenshots/Aster-Dropdown.png) · [搜索下拉框](screenshots/Aster-Search.png) · [多选下拉框](screenshots/Aster-MultiSelect.png)
 
 ```lua
 local kind = group:Dropdown({
@@ -256,7 +264,7 @@ end
 
 ## 回归测试
 
-示例工程的 ReplicatedStorage 包含 `AsterTests`，默认不运行。进入 Studio 的 Play 模式后，在客户端命令栏运行以下代码。测试会创建临时窗口，执行时请先结束正在进行的编辑。
+[示例工程](../examples/AsterDemo.rbxl) 的 ReplicatedStorage 已包含 [AsterTests](../tests/AsterTests.luau)，默认不运行。进入 Studio 的 Play 模式后，在客户端命令栏运行以下代码。测试会创建临时窗口，执行时请先结束正在进行的编辑。
 
 ```lua
 local r = game:GetService("ReplicatedStorage")
