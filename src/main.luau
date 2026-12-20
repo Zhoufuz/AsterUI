@@ -1,4 +1,4 @@
--- Aster UI · v1.5.1 · Client ModuleScript
+-- Aster UI · v1.5.2 · Client ModuleScript
 -- In Roblox Studio, require ReplicatedStorage.AsterUI from a LocalScript.
 local TweenService = game:GetService("TweenService")
 local Players = game:GetService("Players")
@@ -1434,7 +1434,7 @@ local function control(group,row,opts,draw,normalize)
 		local old=self.value
 		self.value=nextValue
 		draw(nextValue,old==nil)
-		if self.shortcut or self.hasShortcut then win:_queueHUD() end
+		if self.shortcut or self.hasShortcut or (self.hotkeyReaders or 0)>0 then win:_queueHUD() end
 		if not silent and not same(nextValue,old) and opts.Changed then opts.Changed(copy(nextValue),copy(old)) end
 		return self
 	end
@@ -1653,12 +1653,29 @@ function Group:Keybind(opts)
 	c=control(self,row,opts,assign,normalize)
 	c.shortcut=input
 	c.target,c.windowToggle=opts.Target,opts.WindowToggle==true
-	c.hotkeyLabel,c.showInHotkeys,c.hotkeyValue=opts.HotkeyLabel,opts.ShowInHotkeys,opts.HotkeyValue
+	c.showInHotkeys=opts.ShowInHotkeys
+	function c:SetHotkeyLabel(value)
+		assert(value==nil or type(value)=="string","Expected a label or nil")
+		self.hotkeyLabel=value
+		win:_queueHUD()
+		return self
+	end
 	function c:SetHotkeyValue(value)
+		if value==self.hotkeyValue then return self end
+		if type(value)=="table" then
+			assert(value.group and value.group.window==win and value.Get and
+				(type(value.value)=="number" or type(value.value)=="string"),
+				"Expected a number or text control from this window")
+			value.hotkeyReaders=(value.hotkeyReaders or 0)+1
+		end
+		local old=self.hotkeyValue
+		if type(old)=="table" then old.hotkeyReaders-=1 end
 		self.hotkeyValue=value
 		win:_queueHUD()
 		return self
 	end
+	c:SetHotkeyLabel(opts.HotkeyLabel)
+	c:SetHotkeyValue(opts.HotkeyValue)
 	if c.target then c.target.hasShortcut=true end
 	if opts.ShowInHotkeys~=false then table.insert(win.bindings,c) end
 	win:_queueHUD()
@@ -4217,12 +4234,22 @@ local function floatAt(owner,node,options,position)
 	return widget
 end
 
+-- Dragged, right-aligned Hotkeys store a margin internally. Public positions
+-- still address the top left, even while the header is changing width.
+function Float:_location(space)
+	local p=self.locations[orientation(space)]
+	if self.keepRight and p and p.X.Scale==1 then
+		return p-px(self.Frame.Size.X.Offset,0)
+	end
+	return p or self.position
+end
+
 function Float:_place()
 	local win,node=self.window,self.Frame
 	local space=win.safe.AbsoluteSize
 	if self.dead or space.X<1 or space.Y<1 then return end
 	local size=Vector2.new(node.Size.X.Offset,node.Size.Y.Offset)
-	local p=self.locations[orientation(space)] or self.position or self.home(self,space,size)
+	local p=self:_location(space) or self.home(self,space,size)
 	local x=math.clamp(math.round(space.X*p.X.Scale+p.X.Offset),4,math.max(4,space.X-size.X-4))
 	local y=math.clamp(math.round(space.Y*p.Y.Scale+p.Y.Offset),4,math.max(4,space.Y-size.Y-4))
 	node.Position=px(x,y)
@@ -4246,7 +4273,7 @@ function Float:SetPosition(pos)
 	return self
 end
 function Float:GetPosition()
-	return self.locations[orientation(self.window.safe.AbsoluteSize)] or self.position or self.Frame.Position
+	return self:_location(self.window.safe.AbsoluteSize) or self.Frame.Position
 end
 function Float:ResetPosition() return self:SetPosition(nil) end
 function Float:SetVisible(v)
@@ -4299,6 +4326,7 @@ function Float:_drag(handle,clicked)
 			local x,y=p.X.Offset,p.Y.Offset
 			local dx=x+self.Frame.Size.X.Offset/2>space.X/2 and 1 or 0
 			local dy=y+self.Frame.Size.Y.Offset/2>space.Y/2 and 1 or 0
+			if self.keepRight and dx==1 then x+=self.Frame.Size.X.Offset end
 			self.locations[orientation(space)]=u(dx,x-space.X*dx,dy,y-space.Y*dy)
 			self:_place()
 			if self==self.window.watermark then self.window:_placeNotices() end
@@ -4587,10 +4615,19 @@ local function fadeParts(root)
 	end
 end
 
+local keyNames={
+	LeftControl="LCtrl",RightControl="RCtrl",LeftShift="LShift",RightShift="RShift",
+	LeftAlt="LAlt",RightAlt="RAlt",CapsLock="Caps",PageDown="PgDn",PageUp="PgUp",
+	Return="Enter",Insert="Ins",Space="Space",Backquote="`",Semicolon=";",Quote="'",
+	Comma=",",Period=".",Slash="/",BackSlash="\\",Minus="-",Equals="=",LeftBracket="[",RightBracket="]",
+	Zero="0",One="1",Two="2",Three="3",Four="4",Five="5",Six="6",Seven="7",Eight="8",Nine="9",
+}
+
 local function zenBinds(win,opts)
 	local panel=box(win.safe,"Hotkeys",px(0,0),px(100,56))
 	panel.ZIndex=4
 	local widget=floatAt(win,panel,opts,hotkeyHome)
+	widget.keepRight=true
 	-- Work in reference pixels to keep spacing and corner radii independent
 	-- of Roblox's text line height. Only the inner content is scaled.
 	local surface=box(panel,"Surface",px(0,0),px(1,1))
@@ -4607,13 +4644,22 @@ local function zenBinds(win,opts)
 		shade.FontFace,label.FontFace=font,font
 		return label,shade
 	end
-	local measure=text(panel,"Measure","",px(0,0),px(1,h),textSize,white)
-	measure.Visible=false
-	measure.TextTruncate=Enum.TextTruncate.None
-	local function widthOf(value,font)
-		measure.FontFace,measure.Text=font,value
+	-- Measure outside UIScale. TextBounds changes again when a streamed font
+	-- replaces its fallback, even when the name itself has stayed the same.
+	local function measureLabel(font)
+		local probe=text(panel,"Measure","",px(0,0),px(1,h),textSize,white)
+		probe.Visible=false
+		probe.TextTruncate=Enum.TextTruncate.None
+		probe.FontFace=font
+		probe:GetPropertyChangedSignal("TextBounds"):Connect(function()
+			if not widget.dead then win:_queueHUD() end
+		end)
+		return probe
+	end
+	local function widthOf(probe,value)
+		if probe.Text~=value then probe.Text=value end
 		-- Small tracking correction for the Roblox Poppins face.
-		return math.ceil(measure.TextBounds.X*.9927)
+		return math.ceil(probe.TextBounds.X*.9927)
 	end
 	local handle=button(surface,"Handle",px(0,0),u(1,0,0,h))
 	local head=box(handle,"Header",px(0,0),full,black,radius)
@@ -4624,6 +4670,7 @@ local function zenBinds(win,opts)
 	local title,shadow=lettering(caption,"Title",titleFace)
 	title.Text=opts.Title or "Hotkeys"
 	widget.caption=title
+	local titleMeasure=measureLabel(titleFace)
 	local fadeHead=fadeParts(head)
 	local list=scroll(surface,"Bindings")
 	list.ScrollBarThickness=2
@@ -4631,6 +4678,7 @@ local function zenBinds(win,opts)
 	local maxRows=math.max(1,math.floor(opts.MaxRows or math.huge))
 	local activeOnly=opts.OnlyActive
 	if activeOnly==nil then activeOnly=not opts.ShowUnbound end
+	local requestedScale,showKeys=opts.Scale or 1,opts.ShowKeys==true
 	local rows,ordered={},{}
 	local right
 	local function makeRow(bind,index)
@@ -4646,9 +4694,9 @@ local function zenBinds(win,opts)
 		end
 		local name=box(group,"NameBox",px(0,0),full,black,radius)
 		tile.BackgroundTransparency,name.BackgroundTransparency=1-90/255,1-90/255
-		local inset=box(name,"Inset",px(pad,-3),u(1,-pad,1,0))
+		local inset=box(name,"Inset",px(pad,-3),u(1,-pad-gap,1,0))
 		local label,labelShadow=lettering(inset,"Title",face)
-		local row={index=index,node=b,fade=fadeParts(group),name=name,tile=tile,pill=pill,slot=slot,
+		local row={index=index,node=b,measure=measureLabel(face),fade=fadeParts(group),name=name,tile=tile,pill=pill,slot=slot,
 			label=label,labelShadow=labelShadow,key=key,shade=shade,alpha=0,dx=80}
 		b.Activated:Connect(function()
 			if b.Interactable and bind:Get()~="None" then bind:Trigger() end
@@ -4667,7 +4715,10 @@ local function zenBinds(win,opts)
 		row.node.Position=u(edge,right and row.dx or -row.dx,0,row.y)
 	end
 	widget.onDisplay=function()
-		local side=panel.Position.X.Offset>win.safe.AbsoluteSize.X/2
+		local space=win.safe.AbsoluteSize
+		local drag=widget.locations[orientation(space)]
+		local side=panel.Position.X.Offset+panel.Size.X.Offset/2>space.X/2
+		if drag and not widget.dragging then side=drag.X.Scale==1 end
 		if right==side then return end
 		right=side
 		local centerX=pad+iconWidth/2
@@ -4681,7 +4732,9 @@ local function zenBinds(win,opts)
 	-- Animate only while the set of bindings or their measured sizes are changing.
 	local width,targetWidth,startWidth,startTime=0,0,0,0
 	local opacity,fadeFrom,fadeAt,fadeTo=0,0,0,0
-	local height=0
+	local body,scrollable=0,false
+	local expanded=opts.Collapsed and 0 or 1
+	local foldFrom,foldTo,foldAt=expanded,expanded,0
 	local function progress(now,start,duration)
 		return win.speed==0 and 1 or math.clamp((now-start)/duration,0,1)
 	end
@@ -4704,6 +4757,7 @@ local function zenBinds(win,opts)
 			end
 			if row.removing and t==1 then
 				rows[bind]=nil
+				row.measure:Destroy()
 				row.node:Destroy()
 			else
 				row.node.Position=u(right and 1 or 0,right and row.dx or -row.dx,0,row.y)
@@ -4717,6 +4771,14 @@ local function zenBinds(win,opts)
 		opacity=fadeFrom+(visible-fadeFrom)*(visible==1 and 1-(1-f)^3 or f^3)
 		fadeHead(opacity)
 		widget.empty=visible==0 and f==1
+		local slide=progress(now,foldAt,.18)
+		expanded=foldFrom+(foldTo-foldFrom)*(1-(1-slide)^3)
+		moving=moving or slide<1
+		local shown=math.round(body*expanded)
+		list.Visible=expanded>0 and visible==1
+		list.ClipsDescendants=scrollable or slide<1
+		list.Size=u(1,0,0,math.max(0,shown-gap))
+		local height=h+shown
 		surface.Size=px(math.round(width),height)
 		panel.Size=px(math.round(width*scale),math.round(height*scale))
 		widget:_place()
@@ -4733,11 +4795,14 @@ local function zenBinds(win,opts)
 	widget.draw=function()
 		local now=os.clock()
 		local space=win.safe.AbsoluteSize
-		scale=math.min(math.clamp(opts.Scale or 1,.3,3),math.max(.3,(space.X-16)/384))
+		local available=math.max(1,math.min(space.X-16,opts.Width or math.huge))
+		-- Fit a title, one full row and enough space for a readable label.
+		scale=math.min(math.clamp(requestedScale,.3,3),math.max(.3,(space.X-16)/384),
+			math.max(.3,(space.Y-8)/(2*h+gap)),math.max(.3,available/200))
 		zoom.Scale=scale
-		local cap=math.max(120,math.floor((math.min(space.X-16,opts.Width or math.huge))/scale))
-		shadow.Text=UI.Escape(plain(title.Text))
-		local widest=math.min(cap,2*pad+indent+widthOf(title.Text,titleFace))
+		local cap=math.max(120,math.floor(available/scale))
+		if titleMeasure.Text~=title.Text then shadow.Text=UI.Escape(plain(title.Text)) end
+		local widest=math.min(cap,2*pad+indent+widthOf(titleMeasure,title.Text))
 		table.clear(ordered)
 		for index,bind in ipairs(win.bindings) do
 			local key,enabled,active=hotkeyState(win,bind,opts,activeOnly)
@@ -4752,15 +4817,23 @@ local function zenBinds(win,opts)
 			row=row or makeRow(bind,index)
 			if row.removing or not row.start then transition(row,now,false) end
 			local name=bind.hotkeyLabel or bind.Frame.Label.Text
-			row.label.Text,row.labelShadow.Text=name,UI.Escape(plain(name))
-			row.nameWidth=widthOf(name,face)
+			if row.text~=name then
+				row.text=name
+				row.label.Text,row.labelShadow.Text=name,UI.Escape(plain(name))
+			end
+			row.nameWidth=widthOf(row.measure,name)
 			local toggle=bind.target~=nil or bind.windowToggle
-			local showKey=bind.hotkeyValue~=nil or opts.ShowKeys or not toggle
+			local showKey=bind.hotkeyValue~=nil or showKeys or not toggle
 			row.node.Interactable=enabled and key~="None"
 			row.tile.Visible=row.node.Interactable and (active or showKey)
 			row.pill.Visible,row.slot.Visible=not showKey,showKey
-			local value=bind.hotkeyValue~=nil and tostring(bind.hotkeyValue) or key
-			row.key.Text,row.shade.Text=value,UI.Escape(plain(value))
+			local value=bind.hotkeyValue
+			if type(value)=="table" then value=value:Get() end
+			value=value~=nil and tostring(value) or keyNames[key] or key
+			if value~=row.value then
+				row.value=value
+				row.key.Text,row.shade.Text=value,UI.Escape(plain(value))
+			end
 			local extra=row.tile.Visible and h+gap or 0
 			row.width=math.min(cap,row.nameWidth+2*pad+extra)
 			row.node.Size=px(row.width,h)
@@ -4783,19 +4856,36 @@ local function zenBinds(win,opts)
 			align(row)
 		end
 		list.Position=px(0,h+gap)
-		list.Visible=not widget.collapsed
-		list.ClipsDescendants=count>limit
-		list.ScrollingEnabled=count>limit
-		list.Size=u(1,0,0,math.min(limit,count)*(h+gap))
-		list.CanvasSize=px(0,count*(h+gap))
-		height=h+(widget.collapsed and 0 or math.min(count,limit)*(h+gap))
+		scrollable=count>limit
+		list.ScrollingEnabled=scrollable
+		list.Interactable=not widget.collapsed
+		body=math.min(count,limit)*(h+gap)
+		list.CanvasSize=px(0,math.max(0,count*(h+gap)-gap))
+		if not scrollable and list.CanvasPosition.Y~=0 then list.CanvasPosition=Vector2.zero end
 		if widest~=targetWidth then
 			startWidth,targetWidth,startTime=width==0 and widest or width,widest,now
 		end
 		step()
 	end
+	function widget:SetScale(value)
+		requestedScale=math.clamp(value,.3,3)
+		win:_refreshHUD()
+		return self
+	end
+	function widget:SetOnlyActive(value)
+		activeOnly=value==true
+		win:_refreshHUD()
+		return self
+	end
+	function widget:SetShowKeys(value)
+		showKeys=value==true
+		win:_refreshHUD()
+		return self
+	end
 	function widget:SetCollapsed(value)
 		self.collapsed=value==true
+		local target=self.collapsed and 0 or 1
+		if target~=foldTo then foldFrom,foldTo,foldAt=expanded,target,os.clock() end
 		win:_refreshHUD()
 		return self
 	end
@@ -4910,6 +5000,6 @@ function Window:Hotkeys(opts)
 end
 Window.HotKeys=Window.Hotkeys
 
-UI.Version="1.5.1"
+UI.Version="1.5.2"
 UI.Icon=icon
 return UI

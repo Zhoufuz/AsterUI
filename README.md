@@ -10,7 +10,11 @@
 
 ## 控件预览
 
-**1.5.1** 的 [Hotkeys 面板](docs/hud.md#快捷键面板) 按名称宽度排列，支持动态数值和左右镜像。下图的磨砂样式可用 `win:Hotkeys({Style = "Glass"})` 启用。最小化时关闭整屏背景，浮标可以拖动。标题、控件、通知和输入框支持[富文本与颜色标签](docs/hud.md)。
+**1.5.2** 的 [Hotkeys 面板](docs/hud.md#快捷键面板) 可以直接显示滑块和进度条的数值。拖到右侧后，名称和状态左右换位，列表增减时右边距保持不变。
+
+[![Hotkeys 默认样式](docs/screenshots/Aster-Hotkeys.png)](docs/hud.md#快捷键面板) [![拖到右侧后显示键名和数值](docs/screenshots/Aster-Hotkeys-Right.png)](docs/hud.md#快捷键面板)
+
+用 `win:Hotkeys({Style = "Glass"})` 启用下图的磨砂样式。标题、控件、通知和输入框支持[富文本与颜色标签](docs/hud.md)。
 
 [![Aster UI 悬浮组件](docs/screenshots/Aster-HUD.jpg)](docs/hud.md)
 

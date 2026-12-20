@@ -51,27 +51,45 @@ group:Button({
 
 ![Hotkeys 面板在 Studio 中显示开关状态和数值](screenshots/Aster-Hotkeys.png)
 
-`win:Hotkeys()` 默认使用图中的分块样式。拖动标题可以移动，拖到屏幕右半边后，图标和名称会左右换位。点标题折叠或展开，点某一行会触发它的按键操作。
+`win:Hotkeys()` 默认使用图中的分块样式。拖动标题可以移动，面板中心越过屏幕中线时，图标和名称左右换位。松手后，右侧面板会保持与屏幕右边缘的距离，最长一行消失时也不会跳位。点标题可折叠或展开，点某一行会触发对应操作。
 
 默认只显示已绑定且当前生效的项目。开关打开时显示开关图标，独立操作触发后短暂显示键名。行按名称显示宽度从大到小排序，列表为空时连同标题一起隐藏。未设置按键时，请先在窗口里绑定再打开对应开关。
 
-### 在方块中显示数值
+### 让数值跟随滑块
+
+在上面的快速接入示例里，把 `win:Hotkeys(...)` 那一行换成 `local keys = win:Hotkeys()`，再加入下面的控件。给“切换补光”绑定一个键，拖动亮度滑块，面板方块中的数字会跟着变化。
 
 ```luau
+local level = group:Slider({Label = "亮度", Min = 0, Max = 100, Default = 100})
 local light = group:Toggle({Label = "补光", Default = true})
 local key = group:Keybind({
     Label = "切换补光", Target = light,
-    HotkeyLabel = "补光", HotkeyValue = 100,
+    HotkeyLabel = "补光", HotkeyValue = level,
 })
-key:SetHotkeyValue(80)
-key:SetHotkeyValue(nil) -- 恢复开关图标
 ```
 
-`HotkeyLabel` 单独设置面板里的名称，省略时跟随按键控件的标签。给 `HotkeyValue` 传入数字或短文本可以替换图标，不会改变绑定的按键。长文字会缩小以适应方块。
+`HotkeyValue` 可以是数字、短文本，或同一窗口中返回数字或字符串的控件。滑块、进度条、输入框都能直接使用。导入配置和静默更新也会刷新显示，原控件的 `Changed` 回调保持不变。
+
+- `key:SetHotkeyValue(80)` 改用固定数字。传入另一个控件即可切换来源，传入 `nil` 恢复图标或键名。
+- `key:SetHotkeyLabel("灯光")` 只修改面板名称。传入 `nil` 后重新跟随控件标签。
+
+### 运行时调整
+
+```luau
+keys:SetScale(0.75)
+keys:SetOnlyActive(false)
+keys:SetShowKeys(true)
+```
+
+这三个方法用于默认的分块样式，保留当前拖动位置。长键名会缩写，例如 `RightControl` 显示为 `RCtrl`，`key:Get()` 仍返回原始键名。自定义数值优先于键名。
+
+![面板在右侧显示快捷键和数值](screenshots/Aster-Hotkeys-Right.png)
+
+### 创建选项
 
 | 面板选项 | 行为 |
 | --- | --- |
-| `Scale` | 默认 1，标题和行高 56，间距 12。用 `Scale = 0.65` 缩小整个面板。窄屏自动缩放 |
+| `Scale` | 默认 1，可设置 0.3 到 3。原始行高 56，间距 12。空间不足时会自动缩小 |
 | `Width` | 限制分块样式的最大显示宽度。默认随最长一行变化 |
 | `OnlyActive = false` | 同时保留未生效的已绑定项。关闭的开关只显示名称 |
 | `ShowKeys = true` | 方块显示绑定键名。指定了 `HotkeyValue` 时优先显示该值 |
