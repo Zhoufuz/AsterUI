@@ -1,0 +1,258 @@
+-- Aster UI v1.1 | Client-only tests. See README for setup.
+-- Each case creates and destroys a temporary window in PlayerGui.
+return function(lib)
+	local passed=0
+	local function check(ok,why)
+		assert(ok,why)
+		passed+=1
+	end
+	local function run(config,test)
+		local demo=lib.new(config)
+		demo:SetMotion(false)
+		local ok,err=pcall(test,demo)
+		demo:Destroy()
+		task.wait(.1)
+		assert(ok,err)
+		assert(demo.dead and not demo.popupCleanup and not demo.popup,"window did not clean up")
+	end
+
+	-- Tabs and notification queue
+	run({Name="AsterCheck",DisplayOrder=2,MaxNotifications=2,Duration=6},function(demo)
+		for i=1,3 do demo:Tab("测试"..i) end
+		task.wait(.05)
+		check(not demo.allTabs.Visible,"overflow in 3")
+		for i=4,12 do demo:Tab("页面"..i) end
+		task.wait(.05)
+		check(demo.allTabs.Visible,"missing overflow")
+		for i=1,12 do
+			demo.pages[i]:Select()
+			task.wait()
+			local page=demo.current
+			local offset=page.nav.AbsolutePosition.X-demo.nav.AbsolutePosition.X
+			check(offset>=-1 and offset+page.nav.AbsoluteSize.X<=demo.nav.AbsoluteSize.X+1,"tab offscreen "..i.." at "..offset)
+			for j,v in demo.pages do check(v.body.Visible==(i==j),"wrong visibility "..i..":"..j) end
+		end
+		demo:SetMinimized(true) demo:SetMinimized(false) task.wait(.1)
+		check(demo.current.index==12 and demo.current.body.Visible,"restore last")
+		demo:ShowTabs()
+		check(demo.popup.Panel.List:FindFirstChild("Item12")~=nil,"missing grid 12")
+		demo:_dismiss()
+		local entries={}
+		for i=1,12 do
+			entries[i]=demo:Notify({Type=({"success","info","warning","error"})[(i-1)%4+1],Title="第"..i.."条",Message="连续消息 "..i,Duration=8})
+		end
+		local function verify(n,visible)
+			local a,b=demo:NotificationCount()
+			check(a==n and b==visible,"notices "..a.."/"..b.." expected "..n.."/"..visible)
+		end
+		verify(12,2)
+		entries[2]:Close()
+		entries[2]:Close()
+		verify(11,2)
+		check(entries[1].card~=nil and entries[3].card~=nil and not entries[4].card,"close second")
+		entries[8]:Close()
+		verify(10,2)
+		demo:SetNotificationPosition(true)
+		for i=1,12 do
+			if i~=2 and i~=8 then
+				check(entries[i].card~=nil,"missing "..i)
+				entries[i]:Close()
+			end
+		end
+		verify(0,0)
+		demo:Notify("旧版纯文本")
+		check(demo.queue[1].card.Message.Text=="旧版纯文本","plain string")
+		demo:ClearNotifications()
+		verify(0,0)
+		local short=demo:Notify({Message="短",Duration=.35})
+		local long=demo:Notify({Message="长",Duration=3})
+		local waiting=demo:Notify({Message="排队",Duration=.5})
+		task.wait(.5)
+		check(short.closed and waiting.card~=nil and not waiting.closed,"timed promotion")
+		task.wait(.7)
+		check(waiting.closed and not long.closed,"timeout order")
+		demo:ClearNotifications()
+		verify(0,0)
+	end)
+
+	-- Controls, keyboard, dialogs and settings
+	run({Name="AsterFullQA",DisplayOrder=2,MaxNotifications=3,Duration=6},function(demo)
+		local g=demo:Tab("Test"):Group("g","stack",{Collapsible=true})
+		local calls=0
+		local c=g:Toggle({Label="t",Flag="on",Changed=function() calls+=1 end})
+		local k=g:Keybind({Label="open",WindowToggle=true,Flag="open"})
+		local z=g:Keybind({Label="frost",Target=c,Flag="frost"})
+		check(k:Get()=="None" and z:Get()=="None","default none")
+		k:Listen() check(demo.listening~=nil,"listen")
+		k:Listen() check(demo.listening==nil,"cancel")
+		for _,name in ipairs({"Escape","MouseLeftButton","MouseRightButton","TouchPosition","TouchPinch","MouseX","Left","Right","Backspace","Delete","Unknown"}) do
+		 check(not k:Set(name) and k:Get()=="None","bound invalid "..name)
+		end
+		check(not k:Set(Enum.UserInputType.Touch),"touch")
+		check(k:Set(Enum.KeyCode.K) and k:Get()=="K","bind K")
+		check(not z:Set("K") and z:Get()=="None","duplicate")
+		z:Set("J")
+		k:Listen() z:Listen() check(demo.listening.button==z.Frame.Bind,"exclusive")
+		z:Cancel() check(z:Get()=="J","cancel preserves")
+		k:Listen() demo:SetVisible(false) check(demo.listening==nil,"hidden capture") demo:Toggle()
+		check(demo.frame.Visible,"reopened")
+		local slider=g:Slider({Label="p",Min=-10,Max=10,Step=2,Flag="level"})
+		slider:Set(18) check(slider:Get()==10,"clamp")
+		local step=g:Stepper({Label="s",Step=5}) step:Set(17) check(step:Get()==15,"step")
+		local checkBox=g:Checkbox({Label="check"}) checkBox:Set(true) check(checkBox:Get(),"checkbox")
+		local text=g:Input({Label="txt",MaxLength=3}) text:Set("按键绑定") check(text:Get()=="按键绑","utf8")
+		local dropdown=g:Dropdown({Label="d",Options={"one","two"},Search=true})
+		dropdown:Set("two") dropdown:SetOptions({"three","four"}) check(dropdown:Get()=="three","dynamic choices")
+		local multi=g:MultiSelect({Label="m",Options={"hi","there"},Flag="multi"})
+		multi:Set({"hi","hi","there"}) check(#multi:Get()==2,"unique")
+		local copy=multi:Get() copy[1]="bad" check(multi:Get()[1]=="hi","copy")
+		local radio=g:Radio({Label="r",Options={"X","Y"}})
+		local segment=g:Segmented({Label="ss",Options={"X","Y"}})
+		radio:Set("Y") segment:Set("Y") check(radio:Get()==segment:Get(),"select")
+		local color=g:ColorPicker({Label="color",Flag="col"}) color:Set(Color3.fromHex("FF5312"))
+		local bar=g:Progress({Label="pct"}) bar:Set(101) check(bar:Get()==100,"progress")
+		local b=g:Button({Label="load",Secondary={Label="clear"}})
+		b:SetLoading(true) check(not b.Frame.Interactable,"busy")
+		b:SetLoading(false) check(b.Frame.Interactable,"idle")
+		c:Set(true) c:Set(true) c:Set(false,true) check(calls==1,"silent")
+		c:SetVisible(false) check(not c.Frame.Visible,"hidden row")
+		c:SetVisible(true) c:SetEnabled(false) check(not c.Frame.Interactable,"disabled")
+		g:Collapse(true) check(not c.Frame.Visible,"fold")
+		g:Collapse(false) check(c.Frame.Visible,"unfold")
+		local json=demo:ExportConfig()
+		check(not demo:ImportConfig('{"open":"H","frost":"H","level":0}'),"conflict")
+		check(k:Get()=="K" and z:Get()=="J" and slider:Get()==10,"atomic failure")
+		check(not demo:ImportConfig('{"open":"Escape"}'),"bad key import")
+		check(not demo:ImportConfig('{"on":"true"}'),"type validation")
+		check(not demo:ImportConfig("not json"),"json validation")
+		check(demo:ImportConfig('{"open":"J","frost":"K"}'),"swap rejected")
+		check(k:Get()=="J" and z:Get()=="K","swap")
+		demo:ResetConfig() check(k:Get()=="None" and z:Get()=="None" and #multi:Get()==0,"reset")
+		check(demo:ImportConfig(json),"reimport failed")
+		check(k:Get()=="K" and z:Get()=="J" and #multi:Get()==2 and color:Get():ToHex():lower()=="ff5312","roundtrip")
+		local a=demo:Confirm({Title="title",Message="confirm"})
+		local d=demo:Prompt({Title="title",Message="edit"})
+		check(#demo.layers==2 and not a.root.Visible and d.root.Visible and not demo.frame.Interactable,"modal stack")
+		d:Close() check(a.root.Visible and not demo.frame.Interactable,"restore lower modal")
+		a:Close() check(#demo.layers==0 and demo.frame.Interactable,"close all")
+		local m=demo:Menu({Title="menu",Items={{Label="More",Children={{Label="Child"}}}}})
+		demo:SetMinimized(true) check(m.closed and #demo.layers==0,"mini modal")
+		demo:SetMinimized(false)
+		demo:Notify("OK")
+		check(demo.queue[1].card.Badge.Timer~=nil,"ring missing")
+	end)
+
+	-- Text entry, search and responsive menu placement
+	run({Name="AsterFieldQA",DisplayOrder=2},function(demo)
+		local page=demo:Tab("表单")
+		local other=demo:Tab("其他")
+		local g=page:Group("文本","message",{Collapsible=true})
+		local calls,typed=0,0
+		local f=g:Input({Style="Stacked",Label="标题",MaxLength=3,Icon="type",Default="初始",
+			Changed=function() calls+=1 end,OnInput=function() typed+=1 end,
+			Validate=function(v) return v:match("%S")~=nil,"不能为空" end})
+		local area=g:Input({MultiLine=true,Label="正文",MaxLength=80,Height=74})
+		local pickers=page:Group("选项","stack",{Collapsible=true})
+		local options={"A1","A2","A3","甲","乙","丙","丁","测试","结果","最后"}
+		local selectOne=pickers:Dropdown({Label="单选",Options=options,Default="最后",Flag="choice"})
+		local multi=pickers:MultiSelect({Label="多选",Options=options,Default={"乙","丙"}})
+		local plain=pickers:Dropdown({Label="普通",Options={"早","晚"}})
+		task.wait(.12)
+		check(f.Frame.Count.Text=="2 / 3","counter")
+		check(f.TextBox.BackgroundTransparency==1 and f.Frame.InputSurface.Clear.Visible,"editor")
+		f:SetPlaceholder("示例")
+		check(f.TextBox.PlaceholderText=="示例","placeholder")
+		f:Set("e\u{301}中文本",true)
+		check(f:Get()=="e\u{301}中文","grapheme boundary")
+		f:Set("甲\n乙")
+		check(f:Get()=="甲 乙" and calls==1,"newline normalization")
+		f.TextBox.Text=""
+		task.wait()
+		local valid,msg=f:Commit()
+		check(not valid and msg=="不能为空","validation")
+		check(f:Get()=="甲 乙" and f.Frame.Error.Visible and not f.Frame.Count.Visible,"preserve committed")
+		check(not f.Frame.InputSurface.Clear.Visible and typed==1,"live text")
+		f:Cancel()
+		check(f.TextBox.Text==f:Get() and not f.Frame.Error.Visible,"cancel")
+		f.TextBox.Text="新的名称"
+		task.wait()
+		check(f:Commit() and f:Get()=="新的名" and calls==2,"commit")
+		f:Commit()
+		check(calls==2,"unchanged")
+		f:SetError("错误")
+		check(f.Frame.Error.Visible,"external error")
+		f:Reset(true)
+		check(f:Get()=="初始" and not f.Frame.Error.Visible and calls==2,"reset")
+		area:Set("上\n中\n下\n另起一行\n最后一行\n尾行")
+		task.wait(.05)
+		local sc=area.Frame.InputSurface.Lines
+		check(sc.AbsoluteCanvasSize.Y>sc.AbsoluteWindowSize.Y,"multi-line scrolling")
+		area:Set("一行")
+		task.wait(.05)
+		check(sc.AbsoluteCanvasSize.Y<=sc.AbsoluteWindowSize.Y+2,"multi-line shrink")
+		local function open(control)
+			check(control:Open() and control:IsOpen(),"open")
+			task.wait(.08)
+			local panel=demo.popup.Dock.Menu
+			local pos=panel.AbsolutePosition-demo.safe.AbsolutePosition
+			local far=pos+panel.AbsoluteSize-demo.safe.AbsoluteSize
+			check(pos.X>=-1 and pos.Y>=-1 and far.X<=1 and far.Y<=1,"unsafe bounds")
+			return panel
+		end
+		local m=open(selectOne)
+		check(m:FindFirstChild("SearchSurface")~=nil,"auto search")
+		local search=m.SearchSurface.Search
+		local original=m.AbsoluteSize.Y
+		search.Text=" a2 "
+		task.wait(.08)
+		check(m.Options.Option2.Visible and not m.Options.Option1.Visible,"filter")
+		check(m.AbsoluteSize.Y<=original,"filter height")
+		search.Text="无结果"
+		task.wait(.05)
+		check(m.Options.Empty.Visible,"empty")
+		search.Text="测试"
+		task.wait(.05)
+		check(m.Options.Option8.Visible and not m.Options.Empty.Visible,"Chinese search")
+		selectOne:SetOptions({"重新","选择"})
+		check(not selectOne:IsOpen() and selectOne:Get()=="重新","replace options")
+		check(not pcall(function() selectOne:SetOptions({"a","a"}) end) and selectOne:Get()=="重新","duplicate options")
+		m=open(multi)
+		check(m.Apply.Visible and m.Options.Option5.Tick.Icon.Visible,"multi draft")
+		multi:Close()
+		check(#multi:Get()==2 and demo.popup==nil,"discard")
+		multi:SetOptions({"甲","乙"})
+		check(#multi:Get()==1 and multi:Get()[1]=="乙","retain choices")
+		m=open(plain)
+		check(not m:FindFirstChild("SearchSurface"),"short picker")
+		plain:SetEnabled(false)
+		check(not plain:IsOpen() and not plain:Open(),"disabled picker")
+		plain:SetEnabled(true)
+		open(plain)
+		plain:SetVisible(false)
+		check(not plain:IsOpen() and not plain:Open(),"hidden picker")
+		plain:SetVisible(true)
+		open(plain)
+		pickers:Collapse(true)
+		check(not plain:IsOpen(),"folded picker")
+		pickers:Collapse(false)
+		open(selectOne)
+		other:Select()
+		check(not selectOne:IsOpen() and not selectOne:Open(),"tab switch")
+		page:Select()
+		open(multi)
+		demo:SetVisible(false)
+		check(not multi:IsOpen() and not multi:Open(),"hidden window")
+		demo:SetVisible(true)
+		open(multi)
+		demo:SetMinimized(true)
+		check(not multi:IsOpen() and not multi:Open(),"minimized window")
+		demo:SetMinimized(false)
+		open(plain)
+		local dialog=demo:Prompt({Title="表单",Message="名称",Default="初始"})
+		check(not plain:IsOpen() and not plain:Open() and dialog.field.Text=="初始","modal exclusion")
+		dialog:Close()
+		open(multi)
+	end)
+
+	return passed
+end

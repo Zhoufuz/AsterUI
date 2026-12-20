@@ -1,0 +1,175 @@
+# Aster UI 1.1 使用手册
+
+打开 `AsterDemo.rbxl`，在 Studio 点击 Play，默认进入第 7 页“输入”。第 6 页可试用搜索和多选。第 3 页演示按键，第 4 页演示弹窗，第 5 页演示分体按钮和嵌套菜单。点击标题栏里的数字打开全部 12 个标签。
+
+## 接入已有游戏
+
+1. 在 ReplicatedStorage 里创建名为 `AsterUI` 的 ModuleScript，把 `AsterUI.luau` 的内容放进去。
+2. 在 StarterPlayer → StarterPlayerScripts 创建一个 LocalScript，使用下面的代码。完整展厅的源码是 `AsterDemo.client.luau`。
+3. UI 在客户端运行。示例会在面板打开时隐藏聊天和移动控件、给相机添加模糊，关闭时恢复。基础库不负责修改这些游戏设置。
+
+```lua
+local UI = require(game:GetService("ReplicatedStorage"):WaitForChild("AsterUI"))
+local win = UI.new({Title = "Aster", Name = "Settings", Opacity = .78})
+local tab = win:Tab("常规")
+local group = tab:Group("操作", "controls", {Collapsible = true})
+
+local sound = group:Toggle({
+    Label = "提示音", Flag = "sound", Default = true,
+    Changed = function(on)
+        win:Notify(on and "提示音已开" or "提示音已关")
+    end,
+    Keybind = {Label = "提示音快捷键", Flag = "soundKey"},
+})
+local bind = group:Keybind({Label = "显示或隐藏", WindowToggle = true, Flag = "windowKey"})
+local nextTab = win:Tab("更多")
+nextTab:Group("外观", "window"):Slider({
+    Label = "不透明度", Min = 35, Max = 100, Default = 78, Unit = "%",
+    Changed = function(v) win:SetGlass(v / 100) end,
+})
+```
+
+## 按键
+
+- `group:Keybind({Label="窗口",WindowToggle=true})` 控制窗口显隐。关闭窗口后仍然能按键重开。也可以点屏幕上方的浮动图标。
+- `group:Keybind({Label="声音",Target=sound})` 切换已有布尔控件。用 `Activated=function(key) ... end` 接收独立动作。两种写法都能配合 `Changed` 监听绑定值的变更。
+- 默认值是字符串 `"None"`。点键位开始监听，再点同一个键位取消，旧值保留。监听时按 Backspace 或 Delete 清空。切页、隐藏窗口、进入文本框或打开系统菜单会结束监听。
+- 仅接收键盘键。触摸、鼠标按键、Esc 和左右方向键不录入。Esc 保留给 Roblox。输入框聚焦、显示模态层或监听按键期间不会触发已绑定操作。同一窗口不能重复占用同一个键。
+- 可调用 `bind:Listen()`、`bind:Cancel()`、`bind:Clear()`、`bind:Set("K")`、`bind:Set(Enum.KeyCode.K)`、`bind:Get()`。不支持的键或冲突会返回 `false, 原因`。按键动作使用 InputContext，不拦截游戏自身的输入。尽量避开移动、跳跃等游戏已有按键。
+
+## 主按钮、次要按钮和二级菜单
+
+```lua
+local tools = tab:Group("管理", "stack")
+tools:Button({
+    Label = "保存",
+    Activated = function() win:Notify("已保存") end,
+    Secondary = {Label = "另存为", Activated = function()
+        win:Prompt({
+            Title = "另存为", Message = "为这组设置取个名字。", Placeholder = "名称",
+            Validate = function(s) return s:match("%S") ~= nil, "请输入名称" end,
+            Confirmed = function(s) win:Notify("名称为 " .. s) end,
+        })
+    end},
+})
+local menu = {
+    {Label = "窗口", Hint = "调整显示状态", Children = {
+        {Label = "居中", Activated = function() win:Center() end},
+        {Label = "最小化", Activated = function() win:SetMinimized(true) end},
+    }},
+    {Label = "重置", Danger = true, Activated = function()
+        win:Confirm({
+            Title = "恢复默认设置？", Message = "本窗口内带 Flag 的控件将恢复初始值。",
+            Danger = true, ConfirmText = "重置", Confirmed = function() win:ResetConfig() end,
+        })
+    end},
+}
+tools:Button({Label = "更多操作", Variant = "Secondary", Items = menu})
+```
+
+- 主按钮加 `Secondary` 显示两个独立按钮。主按钮加 `Items` 显示独立箭头，主按钮没有指定回调时也会打开菜单。两种配置按需选一种。
+- 样式为 `Primary`、`Secondary`、`Ghost`、`Danger`。支持 `button:SetLoading(true, "保存中…")` 和 `button:SetLoading(false)`。
+- 菜单可直接用 `win:Menu({Title="操作",Items=menu})`，也可用 `group:Submenu(...)`。开关可用 `Settings=menu` 添加独立设置入口。子菜单点左上角箭头返回，点叶子项默认关闭整条菜单。设 `KeepOpen=true` 保留菜单。
+- `win:Alert` 为单按钮提示，`win:Confirm` 为双按钮确认，`win:Prompt` 可输入。自定义 `win:Dialog` 支持 `Buttons` 列表，含 1 至 3 个 `{Id,Label,Variant,Activated}`。回调返回 false 保持弹窗，`Dismissible=false` 禁止点外侧关闭。返回的弹窗对象可调用 `:Close()`。自定义内容可传 `ContentHeight` 与 `Render=function(parent, dialog) ... end`。
+
+## 通知
+
+```lua
+local item = win:Notify({
+    Type = "info", Title = "已切换", Message = "使用当前设置。", Duration = 4,
+})
+-- item:Close()
+-- win:ClearNotifications()
+local total, visible = win:NotificationCount()
+```
+
+类型为 `success`、`info`、`warning`、`error`。可简写为 `win:Notify("已完成")`。创建窗口时用 `MaxNotifications` 设置 1 到 3 条同屏通知，较小屏幕自动降低上限。等待中的消息显示后才开始计时。用 `win:SetNotificationPosition(true)` 改为右下角，false 恢复右上角。通知用于短消息，长文本建议使用弹窗。
+
+## 输入框
+
+从第 7 页的通知编辑器开始试用。清空标题后点“预览通知”会看到行内校验。填写标题后，选择通知类型、位置和时长，再次预览。
+
+```lua
+local title = group:Input({
+    Label = "标题", Style = "Stacked", Icon = "type",
+    Placeholder = "输入通知标题", MaxLength = 14, Clearable = true,
+    Validate = function(value)
+        return value:match("%S") ~= nil, "请填写标题"
+    end,
+    OnInput = function(draft) print("正在编辑", draft) end,
+    Changed = function(value, old) print("已提交", value, old) end,
+})
+local body = group:Input({
+    Label = "正文", Icon = "paragraph", MultiLine = true,
+    MaxLength = 80, Height = 90, Placeholder = "输入内容",
+})
+group:Button({Label = "预览", Activated = function()
+    if not title:Commit() then title:Focus() return end
+    body:Commit()
+    win:Notify({Title = title:Get(), Message = body:Get()})
+end})
+```
+
+- 默认为横排。用 `Style="Stacked"` 把标签放在上方，并显示实时计数。`Counter=false` 隐藏计数，`Clearable=false` 隐藏清空按钮。`MultiLine=true` 自动使用上下布局，可用 `Height` 调整编辑区域高度，最低 66。
+- 输入表面、图标、聚焦、清空和错误状态由 Aster 绘制。透明的 Roblox TextBox 处理输入法、光标、选区和粘贴。多行正文可以换行和滚动。单行输入会将连续换行替换为空格。
+- `MaxLength` 默认 24，按 Unicode 字素簇计数。编辑中允许超出并标红计数，在失焦或主动提交时截断，避免打断输入法组字。
+- `OnInput` 接收编辑中的草稿。`field:Commit()` 执行 `Validate`，成功返回 true，失败返回 false 和错误消息。失败时保留草稿，`field:Get()` 仍为上次提交的值。`Changed` 只在提交值发生改变时触发。代码调用 `:Set()` 会规范长度和换行，跳过交互校验。
+- `field:Focus()` 开始输入，`field:Cancel()` 放弃草稿，`field:SetPlaceholder(s)` 设置占位文字，`field:SetError(s)` 设置行内提示，传 nil 清除。通过 `field.TextBox` 读取选区或设置光标。
+
+## 下拉菜单与多选
+
+```lua
+local kind = group:Dropdown({
+    Label = "通知类型", Options = {"成功", "提示", "错误"},
+    Icons = {["成功"]="check", ["提示"]="info", ["错误"]="close"},
+    Colors = {["成功"]=Color3.fromHex("367A65"), ["错误"]=Color3.fromHex("A85756")},
+})
+local channels = group:MultiSelect({
+    Label = "接收范围", Options = {"队伍", "好友", "公会"},
+    Default = {"队伍"}, SearchPlaceholder = "搜索接收范围",
+    Changed = function(values) print(table.concat(values, "、")) end,
+})
+channels:SetOptions({"队伍", "公会", "全部"})
+```
+
+- `Options` 是非空字符串数组，名称需唯一。可按名称提供 `Icons` 或 `Colors`。只有颜色时渲染色点。单选点击即提交，多选点击“确定”才提交。“清空”只清除本次勾选，取消、点击菜单外部或切页均丢弃未确认的选择。
+- 单选达到 7 项时自动显示搜索框。多选默认带搜索。用 `Search=true` 强制开启或 `Search=false` 关闭。搜索匹配文字片段，忽略首尾空格及英文字母大小写。上下方向键移动，回车选择当前项，Esc 收起菜单。Roblox 也可能响应 Esc 打开系统菜单。
+- `:Open()` 返回能否展开，`:IsOpen()` 查询状态，`:Close()` 收起并放弃草稿。控件隐藏、禁用、窗口最小化、切到别的页面或显示弹窗时无法展开。
+- `:SetOptions(list)` 会关闭当前菜单，保留仍有效的值和默认值。已删除的单选项回退到首项，多选移除失效项。菜单依据安全区向上或向下展开，空间不足时居中，长列表可滚动。
+
+## 组件速查
+
+| 接口 | 主要参数与返回值 |
+| --- | --- |
+| `win:Tab(title)` | 返回页面。使用 `page:Select()`、`win:SelectTab(12)`、`win:ShowTabs()`。 |
+| `page:Group(title, icon, opts)` | 桌面双列，竖屏单列。支持 `Collapsible`、`Collapsed`、`group:Collapse(bool)`。 |
+| `page:Custom(height)` | 返回可放置自定义内容的 Frame。 |
+| `page:Actions(list)` | 页脚左右两个操作，右侧按钮设置 `Primary=true`。 |
+| `Toggle`、`Checkbox` | 布尔值。Toggle 支持内联 Keybind 与 Settings。 |
+| `Slider`、`Stepper` | 数值，支持 Min、Max、Step。Stepper 可手动输入，Slider 支持 Unit。 |
+| `Progress` | 通过 Set 更新 0 到 100 的完成度。 |
+| `Dropdown`、`Radio`、`Segmented` | Options 为非空字符串数组，返回选中项。Dropdown 传 Search=true 启用搜索。 |
+| `MultiSelect` | 默认值、返回值都是数组。带搜索，点击确定才提交。单选下拉和多选均支持 SetOptions。 |
+| `Input` | 字符串，失焦提交。支持单行、多行、计数、清空、草稿与校验。 |
+| `Colors`、`ColorPicker` | 返回 Color3。前者提供一组色板，后者支持 HSV 拖动和六位 HEX 输入。 |
+| `Value`、`Paragraph`、`Divider` | Value 返回 TextLabel，直接更新 Text。Paragraph 用 Set 更新正文。Divider 直接传分隔文字。 |
+
+除特别说明外，组件挂在 Group 上，传入包含 `Label` 的参数表。值控件用 `Default` 初始化，用 `Changed=function(value, previous) ... end` 接收变化。支持 `:Get()`、`:Set(v)`、`:Set(v,true)` 静默设置、`:Reset()`、`:SetVisible(bool)`、`:SetEnabled(bool)`。初始值不会触发 Changed。
+
+## 配置与清理
+
+给需要记录的值控件设置唯一的字符串 Flag。用 `win:GetControl(flag)` 获取控件，`win:ExportConfig()` 导出 JSON，`win:ImportConfig(json)` 校验再导入，返回成功标志和数量或错误原因。仅处理匹配的 Flag。选色保存为 #RRGGBB。输入数据只留在本地，演示未接入服务器存储。
+
+在 Demo 的预设页，三个本地位置只保存当前运行的外观。展开“配置文本”可手动导出和导入更多带 Flag 的值，包括快捷键。换项目时带走 AsterUI 模块即可。调用 `win:Destroy()` 删除窗口、通知和输入连接。
+
+## 回归测试
+
+示例工程的 ReplicatedStorage 包含 `AsterTests`，默认不运行。进入 Studio 的 Play 模式后，在客户端命令栏运行以下代码。测试会创建临时窗口，执行时请先结束正在进行的编辑。
+
+```lua
+local r = game:GetService("ReplicatedStorage")
+local run = require(r.AsterTests)
+print("通过检查数", run(require(r.AsterUI)))
+```
+
+v1.1 预期返回 285。涵盖标签导航、通知队列、按键绑定、弹窗、配置和表单状态。模块仅供测试，游戏接入时只需复制 AsterUI。
