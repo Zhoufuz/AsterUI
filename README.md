@@ -1,15 +1,20 @@
-# Aster UI
+# Aster UI 1.2
 
 Roblox 客户端 UI 库，使用 Luau 编写。浅色磨砂窗口可以拖动、收起和切换主题。示例包含 12 个标签，窄屏会把双栏切换为单栏。
 
-![通知编辑器与自定义下拉菜单](Aster-Dropdown.png)
+![带刻度的滑块、精确数值输入与拖动开关](Aster.png)
 
 ## 运行示例
 
-用 Roblox Studio 打开 [AsterDemo.rbxl](AsterDemo.rbxl)，点击 Play。默认进入“输入”页，编辑标题和正文后点击“预览通知”。在“选择”页可以搜索标签、勾选多个通知类型。顶部数字按钮列出全部页面。
+用 Roblox Studio 打开 [AsterDemo.rbxl](AsterDemo.rbxl)，点击 Play。默认进入“外观”页。点主题色打开调色盘，拖动开关或直接输入滑块数值。点击顶部数字按钮可以直达全部 12 页。
+
+- 第 6 页演示多选下拉框。输入关键字后可以选中匹配项，点“确定”保留更改。收起后点击标签上的叉号可单独移除。
+- 第 7 页编辑通知并预览。第 8 页用 RGB 滑块微调主题色，支持 HEX 输入、原色还原和最近用色。
+- 第 9 页演示双滑块。调整上下限会同步改变进度滑块的可用范围。长按加减按钮可以连续调整步长。
 
 | 功能 | 示例 |
 | --- | --- |
+| 调色和数值 | [调色盘](Aster-ColorPicker.png) · [RGB 微调](Aster-RGB.png) · [区间滑块](Aster-Range.png) |
 | 输入 | [单行与多行编辑](Aster-Input.png) · [搜索下拉](Aster-Search.png) · [多选](Aster-MultiSelect.png) |
 | 操作 | [主次按钮](Aster-Buttons.png) · [二级菜单](Aster-Submenu.png) · [弹窗](Aster-Dialog.png) |
 | 窗口 | [按键绑定](Aster-Keys.png) · [标签导航](Aster-Tabs.png) · [通知队列](Aster-Notifications.png) |
@@ -29,10 +34,12 @@ local name = group:Input({
     MaxLength = 16, Placeholder = "填写名称",
     Validate = function(s) return s:match("%S") ~= nil, "请输入名称" end,
 })
-local tone = group:Dropdown({Label = "色调", Options = {"晨雾", "暖沙", "暮蓝"}})
+local tone = group:MultiSelect({
+    Label = "效果", Options = {"投影", "虚化", "动画"}, Default = {"投影", "虚化"},
+})
 group:Button({Label = "预览", Activated = function()
     if not name:Commit() then name:Focus() return end
-    win:Notify({Title = name:Get(), Message = tone:Get()})
+    win:Notify({Title = name:Get(), Message = table.concat(tone:Get(), "、")})
 end})
 group:Keybind({Label = "显示或隐藏", WindowToggle = true})
 ```
@@ -43,7 +50,7 @@ group:Keybind({Label = "显示或隐藏", WindowToggle = true})
 
 ## 测试
 
-在示例工程的 Play 模式下，从 Studio 客户端命令栏运行以下代码。[AsterTests](AsterTests.luau) 会创建临时窗口，依次测试导航、通知、表单、按键绑定、弹窗和配置，结束后销毁这些窗口。v1.1.0 预期返回 285。
+在示例工程的 Play 模式下，从 Studio 客户端命令栏运行以下代码。[AsterTests](AsterTests.luau) 会创建临时窗口，依次测试导航、通知、表单、按键绑定、弹窗和配置，结束后销毁这些窗口。v1.2.0 预期返回 327。
 
 ```lua
 local r = game:GetService("ReplicatedStorage")

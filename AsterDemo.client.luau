@@ -1,4 +1,4 @@
--- Aster UI 1.1 · LocalScript in StarterPlayerScripts
+-- Aster UI 1.2 · LocalScript in StarterPlayerScripts
 local UI=require(game:GetService("ReplicatedStorage"):WaitForChild("AsterUI"))
 local StarterGui=game:GetService("StarterGui")
 local GuiService=game:GetService("GuiService")
@@ -50,14 +50,14 @@ applyTone("晨雾")
 
 -- Each group becomes one column. Values can be read with Get and updated with Set.
 local panel=look:Group("窗口样式","window")
-local color=panel:Colors({Label="主题色",Flag="accent",Options=palette,Changed=function(c) win:SetAccent(c) end})
-local opacity=panel:Slider({Label="不透明度",Flag="opacity",Min=35,Max=100,Default=78,Unit="%",Changed=function(n) win:SetGlass(n/100) end})
+local color=panel:ColorPicker({Label="主题色",Flag="accent",Presets=palette,Default=palette[1],Changed=function(c) win:SetAccent(c) end})
+local opacity=panel:Slider({Label="不透明度",Ticks=5,Flag="opacity",Min=35,Max=100,Default=78,Unit="%",Changed=function(n) win:SetGlass(n/100) end})
 local shadow=panel:Toggle({Label="窗口投影",Flag="shadow",Default=true,Changed=function(v) win:SetShadow(v) end})
 
 local effects=look:Group("背景效果","stack")
 local tint=effects:Dropdown({Label="背景色调",Flag="tone",Colors=tone,Options={"晨雾","暖沙","暮蓝","原色"},Changed=applyTone})
 local enabled
-local frost=effects:Slider({Label="模糊强度",Flag="strength",Default=50,Unit="%",Changed=function(n) blur.Size=enabled:Get() and n*.4 or 0 end})
+local frost=effects:Slider({Label="模糊强度",Ticks=5,Flag="strength",Default=50,Unit="%",Changed=function(n) blur.Size=enabled:Get() and n*.4 or 0 end})
 enabled=effects:Toggle({Label="背景虚化",Flag="blur",Default=true,Changed=function(v) blur.Size=v and frost:Get()*.4 or 0 end})
 local controls={color,opacity,shadow,tint,frost,enabled}
 local function snapshot()
@@ -226,9 +226,9 @@ buttons:Actions({
 	{Label="打开弹窗",Icon="message",Primary=true,Activated=decision},
 })
 
-local options=choices:Group("搜索与多选","stack")
-local target=options:Dropdown({Label="直达标签",Search=true,SearchPlaceholder="搜索 12 个标签",Options=tabs,Default=tabs[12]})
+local options=choices:Group("多选与搜索","stack")
 local multiple=options:MultiSelect({Label="通知类型",Options=names,Colors=statusColors,Icons=statusIcons,Default={names[1],names[2]},Flag="chosenTypes"})
+local target=options:Dropdown({Label="直达标签",Search=true,SearchPlaceholder="搜索 12 个标签",Options=tabs,Default=tabs[12]})
 local position=options:Segmented({Label="弹出位置",Options={"顶部","底部"},Changed=function(v) placement:Set(v) end})
 choices.onSelect=function() position:Set(placement:Get(),true) end
 local radiogroup=choices:Group("单选与复选","check")
@@ -275,31 +275,46 @@ inputs:Actions({
 	end},
 })
 
-local paint=swatches:Group("颜色设置","sliders")
-local numbers=values(swatches,"颜色数值",{"红色","绿色","蓝色"})
+local paint=swatches:Group("颜色设置","palette")
+local channels=swatches:Group("RGB 微调","sliders")
+local custom,quick
+local numbers={}
 local function sample(c)
-	for i,v in ipairs({c.R,c.G,c.B}) do numbers[i].Text=tostring(math.round(v*255)) end
+	custom:Set(c,true)
+	quick:Set(c,true)
+	for i,v in ipairs({c.R,c.G,c.B}) do numbers[i]:Set(math.round(v*255),true) end
 end
-local custom=paint:ColorPicker({Label="自定义色",Default=palette[1],Changed=sample})
-paint:Colors({Label="快速选色",Options=palette,Changed=function(c) custom:Set(c) end})
-paint:Paragraph({Label="精细调色",Text="点颜色值，拖动色相条和色板，或输入六位 HEX 色值。"})
-swatches.onSelect=function() custom:Set(color:Get()) sample(custom:Get()) end
+custom=paint:ColorPicker({Label="自定义色",Presets=palette,Default=palette[1],Changed=sample})
+quick=paint:Colors({Label="快速选色",Options=palette,Changed=sample})
+paint:Paragraph({Label="精细调色",Height=84,Text="点击色值打开调色盘，或直接编辑 RGB。点击「应用主题」后生效。"})
+for i,name in ipairs({"红色","绿色","蓝色"}) do
+	numbers[i]=channels:Slider({Label=name,Min=0,Max=255,Height=69,
+		Color=({hex("B56864"),hex("438878"),hex("557CAA")})[i],Changed=function()
+			local col=Color3.fromRGB(numbers[1]:Get(),numbers[2]:Get(),numbers[3]:Get())
+			custom:Set(col,true)
+			quick:Set(col,true)
+		end})
+end
+swatches.onSelect=function() sample(color:Get()) end
 swatches:Actions({
-	{Label="恢复默认",Icon="reset",Activated=function() color:Set(palette[1]) custom:Set(palette[1]) end},
+	{Label="恢复默认",Icon="reset",Activated=function() color:Set(palette[1]) sample(palette[1]) end},
 	{Label="应用主题",Icon="check",Primary=true,Activated=function() color:Set(custom:Get()) win:Notify("已应用新的主题色。") end},
 })
 
 local sliders=ranges:Group("数值与进度","sliders")
-local progress=sliders:Progress({Label="完成度",Default=60})
-local value=sliders:Slider({Label="当前进度",Default=60,Unit="%",Changed=function(n) progress:Set(n) end})
-local step=sliders:Stepper({Label="增量",Min=1,Max=25,Default=5})
+local progress=sliders:Progress({Label="完成度",Height=56,Default=60})
+local value=sliders:Slider({Label="当前进度",Height=74,Default=60,Unit="%",Changed=function(n) progress:Set(n) end})
+local limits=sliders:RangeSlider({Label="可调范围",Height=78,Default={10,90},MinGap=1,Ticks=10,Unit="%",Changed=function(v)
+	value:SetRange(v[1],v[2])
+end})
+value:SetRange(10,90)
 local extra=ranges:Group("相机和控件","controls",{Collapsible=true})
 local fov=extra:Slider({Label="相机视野",Min=50,Max=100,Default=workspace.CurrentCamera.FieldOfView,Unit="°",
 	Changed=function(n) workspace.CurrentCamera.FieldOfView=n end})
-extra:Checkbox({Label="锁定进度滑条",Changed=function(v) value:SetEnabled(not v) end})
+local step=extra:Stepper({Label="增量",Min=1,Max=25,Default=5})
 extra:Toggle({Label="显示进度条",Default=true,Changed=function(v) progress:SetVisible(v) end})
 ranges:Actions({
-	{Label="进度归零",Icon="reset",Activated=function() value:Set(0) end},
+	{Label="进度归零",Icon="reset",Activated=function() limits:Set({0,100}) value:Set(0) end},
 	{Label="增加进度",Icon="plus",Primary=true,Activated=function() value:Set(value:Get()+step:Get()) end},
 })
 
@@ -377,4 +392,4 @@ overview:Actions({
 	{Label="回到首页",Icon="left",Activated=function() look:Select() end},
 	{Label="全部标签",Icon="stack",Primary=true,Activated=function() win:ShowTabs() end},
 })
-inputs:Select()
+look:Select()

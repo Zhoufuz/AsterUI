@@ -1,6 +1,6 @@
-# Aster UI 1.1 使用手册
+# Aster UI 1.2 使用手册
 
-打开 `AsterDemo.rbxl`，在 Studio 点击 Play，默认进入第 7 页“输入”。第 6 页可试用搜索和多选。第 3 页演示按键，第 4 页演示弹窗，第 5 页演示分体按钮和嵌套菜单。点击标题栏里的数字打开全部 12 个标签。
+打开 `AsterDemo.rbxl`，在 Studio 点击 Play，默认进入第 1 页“外观”。第 6 页可试用多选下拉框与搜索，第 7 页可编辑通知，第 8 页可微调 RGB，第 9 页可拖动区间滑块。第 3 页演示按键，第 4 页演示弹窗，第 5 页演示分体按钮和嵌套菜单。点击标题栏里的数字打开全部 12 个标签。
 
 ## 接入已有游戏
 
@@ -137,6 +137,53 @@ channels:SetOptions({"队伍", "公会", "全部"})
 - `:Open()` 返回能否展开，`:IsOpen()` 查询状态，`:Close()` 收起并放弃草稿。控件隐藏、禁用、窗口最小化、切到别的页面或显示弹窗时无法展开。
 - `:SetOptions(list)` 会关闭当前菜单，保留仍有效的值和默认值。已删除的单选项回退到首项，多选移除失效项。菜单依据安全区向上或向下展开，空间不足时居中，长列表可滚动。
 
+- `group:Dropdown({Multi=true, ...})` 和 `group:MultiSelect({...})` 都可创建多选下拉框。设置 `MaxSelected` 限制最多选中几项。搜索后“全选”和“取消全选”只操作当前匹配项。达到上限时停止添加。“清空”作用于整个草稿，点击“确定”才提交。
+- 收起时最多显示两个标签，剩余数量显示在标签后。点击标签文字展开菜单，点击叉号立即移除这一项。调用 `:ToggleOption(name)` 可切换单项，成功返回 true，达到上限或名称无效时返回 false。`:Clear()` 立即清空已提交的选项。
+
+## 数值与开关
+
+```lua
+local opacity = group:Slider({
+    Label = "透明度", Min = 0, Max = 100, Step = 0.5,
+    Default = 60, Unit = "%", Ticks = 5,
+    Changed = function(value) print(value) end,
+    DragEnded = function(value, previous) print(previous, value) end,
+})
+local range = group:RangeSlider({
+    Label = "可调范围", Min = 0, Max = 100,
+    MinGap = 1, Default = {10, 90}, Flag = "bounds",
+    Changed = function(pair) opacity:SetRange(pair[1], pair[2]) end,
+})
+local pair = range:Get()
+opacity:SetRange(pair[1], pair[2])
+local step = group:Stepper({Label="数量", Min=1, Max=20, Step=1, Default=5})
+local shadow = group:Toggle({
+    Label = "窗口投影", Default = true,
+    Changed = function(on) win:SetShadow(on) end,
+})
+```
+
+- 单滑块、区间滑块和步进器支持 `:SetRange(min, max, step)`。省略 step 会保留原步长。点数值框可精确输入，回车或失焦时提交。数值会对齐步长并限制在范围内，无法解析的文本会恢复成当前值。
+- `Slider` 返回数字，`RangeSlider` 返回按从小到大排列的两个数字。可以拖动任一端点，也能分别输入数值。`MinGap` 设置两端最小间距，默认 0。`Ticks` 指定等分刻度数量，最多 24 段。`Color` 允许单独设置轨道强调色。
+- `Changed` 在值变化时执行，`DragEnded` 只在拖动结束后执行。调用 `range:Increment(delta, 2)` 调整上限，索引为 1 时调整下限。`slider:Increment()` 和 `step:Increment()` 默认增加一个步长。长按步进器的加减按钮可连续调整，设置 `Repeat=false` 关闭长按。
+- 开关支持点按整行、拖动滑钮和调用 `shadow:Toggle()`。关闭过渡动画可调用 `win:SetMotion(false)`，恢复使用 `win:SetMotion(true)`。示例的第 3 页提供这个开关。
+
+## 调色盘
+
+```lua
+local picker = group:ColorPicker({
+    Label = "主题色", Default = Color3.fromHex("467B76"), Flag = "accent",
+    Presets = {Color3.fromHex("467B76"), Color3.fromHex("547495")},
+    Preview = function(color) print("试色", color:ToHex()) end,
+    Cancelled = function(original) print("取消", original:ToHex()) end,
+    Changed = function(color) win:SetAccent(color) end,
+})
+```
+
+在饱和度与明度色板上拖动圆环，或拖动下方色相条。点原色上的回转箭头可撤销本次试色。支持带或不带井号的三位、六位 HEX，RGB 通道接受 0 到 255 的整数。非法输入会标红并阻止确认。最近用色在同一窗口中共享，最多保存六个，关闭窗口实例后清除。
+
+`picker:Open()` 返回调色弹窗。可用 `dialog:GetDraft()` 读取试色，`dialog:TryApply()` 尝试确认。调用 `picker:Close()` 取消，`picker:IsOpen()` 查询状态。只有确认后的颜色会写入控件并进入最近用色。若在 Preview 中自行改变场景，可在 Cancelled 中还原。第 1 页直接更新主题，第 8 页可通过三条 RGB 滑块微调后再应用。
+
 ## 组件速查
 
 | 接口 | 主要参数与返回值 |
@@ -146,12 +193,13 @@ channels:SetOptions({"队伍", "公会", "全部"})
 | `page:Custom(height)` | 返回可放置自定义内容的 Frame。 |
 | `page:Actions(list)` | 页脚左右两个操作，右侧按钮设置 `Primary=true`。 |
 | `Toggle`、`Checkbox` | 布尔值。Toggle 支持内联 Keybind 与 Settings。 |
-| `Slider`、`Stepper` | 数值，支持 Min、Max、Step。Stepper 可手动输入，Slider 支持 Unit。 |
+| `Slider`、`Stepper` | 数值，支持 Min、Max、Step。均可精确输入。Slider 支持 Unit 和 Ticks，Stepper 支持长按。 |
+| `RangeSlider` | 区间数组，支持 MinGap 和两个可编辑的端点。 |
 | `Progress` | 通过 Set 更新 0 到 100 的完成度。 |
 | `Dropdown`、`Radio`、`Segmented` | Options 为非空字符串数组，返回选中项。Dropdown 传 Search=true 启用搜索。 |
 | `MultiSelect` | 默认值、返回值都是数组。带搜索，点击确定才提交。单选下拉和多选均支持 SetOptions。 |
 | `Input` | 字符串，失焦提交。支持单行、多行、计数、清空、草稿与校验。 |
-| `Colors`、`ColorPicker` | 返回 Color3。前者提供一组色板，后者支持 HSV 拖动和六位 HEX 输入。 |
+| `Colors`、`ColorPicker` | 返回 Color3。前者提供一组色板，后者支持 HSV 拖动、RGB、HEX、试色与最近用色。 |
 | `Value`、`Paragraph`、`Divider` | Value 返回 TextLabel，直接更新 Text。Paragraph 用 Set 更新正文。Divider 直接传分隔文字。 |
 
 除特别说明外，组件挂在 Group 上，传入包含 `Label` 的参数表。值控件用 `Default` 初始化，用 `Changed=function(value, previous) ... end` 接收变化。支持 `:Get()`、`:Set(v)`、`:Set(v,true)` 静默设置、`:Reset()`、`:SetVisible(bool)`、`:SetEnabled(bool)`。初始值不会触发 Changed。
@@ -172,4 +220,4 @@ local run = require(r.AsterTests)
 print("通过检查数", run(require(r.AsterUI)))
 ```
 
-v1.1 预期返回 285。涵盖标签导航、通知队列、按键绑定、弹窗、配置和表单状态。模块仅供测试，游戏接入时只需复制 AsterUI。
+v1.2 预期返回 327。涵盖标签导航、通知队列、按键绑定、弹窗、配置和表单状态。模块仅供测试，游戏接入时只需复制 AsterUI。

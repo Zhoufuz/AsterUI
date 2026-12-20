@@ -1,4 +1,4 @@
--- Aster UI · v1.1 · Client ModuleScript
+-- Aster UI · v1.2 · Client ModuleScript
 -- Place AsterUI in ReplicatedStorage. The demo is a separate LocalScript.
 local TweenService = game:GetService("TweenService")
 local Players = game:GetService("Players")
@@ -57,9 +57,44 @@ local function button(p,name,pos,size,c,r)
 	return b
 end
 
-local function move(o,t,props)
-	if t <= 0 then t=.001 end
-	TweenService:Create(o,TweenInfo.new(t,Enum.EasingStyle.Quad,Enum.EasingDirection.Out),props):Play()
+-- Retarget in-flight transitions instead of stacking delayed callbacks.
+local running=setmetatable({},{__mode="k"})
+local function move(o,t,props,style)
+	local gui=o:FindFirstAncestorOfClass("ScreenGui")
+	if gui and gui:GetAttribute("ReducedMotion") then t=0 end
+	local slots=running[o]
+	if slots then
+		for key in pairs(props) do
+			local prior=slots[key]
+			if prior and prior.PlaybackState==Enum.PlaybackState.Playing then prior:Cancel() end
+		end
+	end
+	if t<=0 then
+		for key,v in pairs(props) do o[key]=v end
+		return
+	end
+	local tween=TweenService:Create(o,TweenInfo.new(t,style or Enum.EasingStyle.Cubic,Enum.EasingDirection.Out),props)
+	if not slots then slots=setmetatable({},{__mode="v"}) running[o]=slots end
+	for key in pairs(props) do slots[key]=tween end
+	tween:Play()
+end
+
+local function feedback(b,target)
+	local scale=new("UIScale",target,{Scale=1})
+	local function lift() move(scale,.19,{Scale=1},Enum.EasingStyle.Back) end
+	b.MouseButton1Down:Connect(function() move(scale,.08,{Scale=.9}) end)
+	b.MouseButton1Up:Connect(lift)
+	b.MouseLeave:Connect(lift)
+	b:GetPropertyChangedSignal("Interactable"):Connect(lift)
+	return scale
+end
+
+local function pulse(root,win,on)
+	local scale=root:FindFirstChild("Pop") or new("UIScale",root,{Name="Pop",Scale=1})
+	if on and win.speed>0 then
+		scale.Scale=.69
+		move(scale,.21,{Scale=1},Enum.EasingStyle.Back)
+	else move(scale,0,{Scale=1}) end
 end
 
 local function hover(b,alpha)
@@ -70,6 +105,8 @@ end
 
 -- Small line icons in local 24 by 24 coordinates. No image IDs or HTTP calls.
 local paths = {
+	edit={{4,16,16,4,20,8,8,20,3,21,4,16},{13,7,17,11}},
+	palette={{12,12,9},{7,10,1},{11,7,1},{16,8,1},{18,13,1},{8,16,1.8}},
 	search={{10,10,6.5},{15,15,21,21}},
 	type={{4,8,4,5,20,5,20,8},{12,5,12,20},{9,20,15,20}},
 	paragraph={{4,5,20,5},{4,10,15,10},{4,15,20,15},{4,20,11,20}},
@@ -168,7 +205,8 @@ function Window:SetAccent(c)
 end
 
 function Window:SetMotion(enabled)
-	self.speed=enabled and .16 or 0
+	self.speed=enabled and .17 or 0
+	self.gui:SetAttribute("ReducedMotion",not enabled)
 end
 
 function Window:Center()
@@ -521,7 +559,7 @@ function UI.new(config)
 	config=config or {}
 	local parent=config.Parent or Players.LocalPlayer:WaitForChild("PlayerGui")
 	local order=config.DisplayOrder or 40
-	local self=setmetatable({pages={},layers={},flags={},flagOrder={},usedKeys={},paints={},shadows={},offset=Vector2.zero,speed=.16,version=0,
+	local self=setmetatable({pages={},recentColors={},layers={},flags={},flagOrder={},usedKeys={},paints={},shadows={},offset=Vector2.zero,speed=.16,version=0,
 		accent=config.Accent or defaultAccent,queue={},duration=config.Duration or 3,
 		maxNotices=math.clamp(math.floor(config.MaxNotifications or 3),1,3),noticeIcons=true,bottomNotice=config.BottomNotice==true},Window)
 	self.gui=new("ScreenGui",parent,{Name=config.Name or "AsterUI",ResetOnSpawn=false,DisplayOrder=order,
@@ -544,6 +582,8 @@ function UI.new(config)
 	end)
 	self.backdrop=box(self.backGui,"Mist",px(0,0),full,glass)
 	self.backdrop.BackgroundTransparency=.9
+	self.scrim=box(self.backGui,"ModalShade",px(0,0),full,ink)
+	self.scrim.BackgroundTransparency=1
 	self.safe=box(self.gui,"SafeArea",px(0,0),full)
 	self.frame=box(self.safe,"Window",pct(.5,.5),px(740,432),glass,23)
 	local win=self.frame
@@ -734,6 +774,7 @@ function Group:Collapse(value)
 	self.collapsed=value
 	local focused=game:GetService("UserInputService"):GetFocusedTextBox()
 	if value and focused and focused:IsDescendantOf(self.frame) then focused:ReleaseFocus() end
+	if value and self.window.colorOwner and self.window.colorOwner.Frame.Parent==self.frame then self.window.colorOwner:Close() end
 	if value and self.window.popupOwner and self.window.popupOwner.Frame.Parent==self.frame then
 		self.window:_dismissPopup()
 	end
@@ -924,8 +965,10 @@ local function action(p,name,title,pos,size,variant,c,cb)
 	paintButton(b,variant,c)
 	local wash=box(b,"Hover",px(0,0),full,ink,11)
 	wash.BackgroundTransparency=1
-	b.MouseEnter:Connect(function() move(wash,.1,{BackgroundTransparency=.94}) end)
-	b.MouseLeave:Connect(function() move(wash,.1,{BackgroundTransparency=1}) end)
+	b.MouseEnter:Connect(function() move(wash,.12,{BackgroundTransparency=.94}) end)
+	b.MouseButton1Down:Connect(function() move(wash,.07,{BackgroundTransparency=.84}) end)
+	b.MouseButton1Up:Connect(function() move(wash,.12,{BackgroundTransparency=.94}) end)
+	b.MouseLeave:Connect(function() move(wash,.14,{BackgroundTransparency=1}) end)
 	b.Activated:Connect(function() if b.Interactable and cb then cb() end end)
 	return b
 end
@@ -938,7 +981,7 @@ local function attach(group,row,opts)
 		self.enabled=value==true
 		if not self.enabled and self._deactivate then self:_deactivate() end
 		veil.Visible=not self.enabled
-		row.Interactable=self.enabled
+		row.Interactable=self.enabled and not self.loading
 		for _,v in ipairs(row:GetDescendants()) do
 			if v:IsA("UIDragDetector") then v.Enabled=self.enabled end
 		end
@@ -1189,6 +1232,8 @@ function Layer:_layout()
 	local h=math.min(self.height,safe.Y-20)
 	self.scale.Scale=scale
 	self.panel.Size=px(w,h)
+	local dim=self.root.Dim
+	dim.Position,dim.Size,dim.UIScale.Scale=win.frame.Position,win.frame.Size,win.scale.Scale
 end
 
 function Layer:Close(reason)
@@ -1204,7 +1249,10 @@ function Layer:Close(reason)
 		table.insert(closed,old)
 	end
 	local top=win.layers[#win.layers]
-	if top then top.root.Visible=true else win.frame.Interactable=true end
+	if top then top.root.Visible=true else
+		win.frame.Interactable=true
+		move(win.scrim,win.speed,{BackgroundTransparency=1})
+	end
 	for _,old in ipairs(closed) do
 		if old.onClose then old.onClose(reason or "cancel") end
 	end
@@ -1218,7 +1266,12 @@ function Window:_sheet(title,symbol,w,h,options)
 	local root=box(self.safe,"Modal"..(#self.layers+1),px(0,0),full)
 	root.ZIndex=32
 	local shade=button(root,"Backdrop",px(-160,-160),u(1,320,1,320),ink)
-	shade.BackgroundTransparency=.74
+	shade.BackgroundTransparency=1
+	local dim=box(root,"Dim",self.frame.Position,self.frame.Size,ink,23)
+	dim.AnchorPoint,dim.BackgroundTransparency=center,1
+	new("UIScale",dim,{Scale=self.scale.Scale})
+	move(dim,self.speed,{BackgroundTransparency=.8})
+	move(self.scrim,self.speed,{BackgroundTransparency=.86})
 	local panel=box(root,"Panel",pct(.5,.5),px(w,h),glass,20)
 	panel.Active,panel.AnchorPoint=true,center
 	local scale=new("UIScale",panel,{Scale=1})
@@ -1360,7 +1413,15 @@ function Group:Button(opts)
 		elseif opts.Items then win:Menu({Title=opts.Label,Items=opts.Items}) end
 	end
 	local main=action(row,"Main",opts.Label,px(18,12),u(1,-36-gap,0,40),opts.Variant or "Primary",win.accent,run)
-	local function refresh(color) paintButton(main,opts.Variant or "Primary",color) end
+	local spinner=box(main,"Busy",u(0,20,.5,0),px(16,16),nil,10)
+	spinner.AnchorPoint,spinner.Visible=center,false
+	local ring=stroke(spinner,white,0,2)
+	new("UIGradient",ring,{Transparency=NumberSequence.new(1,0)})
+	local spin=TweenService:Create(spinner,TweenInfo.new(.82,Enum.EasingStyle.Linear,Enum.EasingDirection.In,-1),{Rotation=360})
+	local function refresh(color)
+		paintButton(main,opts.Variant or "Primary",color)
+		ring.Color=main.Caption.TextColor3
+	end
 	win:_bind(refresh)
 	if opts.Items then
 		local arrow=button(row,"More",u(1,-61,0,12),px(43,40),white,10)
@@ -1376,13 +1437,27 @@ function Group:Button(opts)
 			end)
 		win:_bind(function(color) paintButton(second,side.Variant or "Secondary",color) end)
 	end
-	function c:SetLabel(value) opts.Label=value main.Caption.Text=value return self end
-	function c:SetLoading(value,caption)
-		self.loading=value
-		row.Interactable=self.enabled and not value
-		main.Caption.Text=value and (caption or "处理中…") or opts.Label
+	function c:SetLabel(value)
+		opts.Label=value
+		if not self.loading then main.Caption.Text=value end
 		return self
 	end
+	function c:SetLoading(value,caption)
+		self.loading=value
+		self.busyCaption=caption
+		row.Interactable=self.enabled and not value
+		main.Caption.Text=value and (caption or "处理中…") or opts.Label
+		local show=value and win.speed>0 and main.AbsoluteSize.X/win.scale.Scale>118
+		spinner.Visible=show
+		main.Caption.Position=px(show and 27 or 4,0)
+		main.Caption.Size=u(1,show and -31 or -8,1,0)
+		if show then spin:Play() else spin:Cancel() end
+		return self
+	end
+	win.gui:GetAttributeChangedSignal("ReducedMotion"):Connect(function()
+		if c.loading then c:SetLoading(true,c.busyCaption) end
+	end)
+	main.Destroying:Connect(function() spin:Cancel() end)
 	return c
 end
 
@@ -1396,56 +1471,313 @@ function Group:Checkbox(opts)
 	local row,label=self:_row(opts,52)
 	local b=button(row,"Checkbox",px(0,0),full)
 	label.Size=u(1,-77,1,0)
-	local markBox=box(b,"Box",u(1,-40,.5,-11),px(22,22),white,6)
+	local markBox=box(b,"Box",u(1,-29,.5,0),px(22,22),white,7)
+	markBox.AnchorPoint=center
 	local rim=stroke(markBox,line)
 	local tick,tintTick=icon(markBox,"check",pct(.5,.5),16,white)
 	opts.Default=opts.Default==true
-	local function paint(on)
-		markBox.BackgroundColor3=on and self.window.accent or white
-		rim.Color=on and self.window.accent or line
-		tintTick(readable(self.window.accent))
+	local function paint(on,initial)
+		local win=self.window
+		local t=initial and 0 or win.speed
+		move(markBox,t,{BackgroundColor3=on and win.accent or white})
+		move(rim,t,{Color=on and win.accent or line})
+		tintTick(readable(win.accent))
+		if not initial then pulse(markBox,win,true) end
 		tick.Visible=on
 	end
 	local c=control(self,row,opts,paint)
-	self.window:_bind(function() paint(c:Get()) end)
+	self.window:_bind(function() paint(c:Get(),true) end)
 	b.Activated:Connect(function() c:Set(not c:Get()) end)
 	return c
 end
 
-function Group:Stepper(opts)
-	local row=self:_row(opts)
+local function finite(v)
+	return type(v)=="number" and v==v and math.abs(v)<math.huge
+end
+
+local function bounds(lo,hi,step)
+	assert(finite(lo) and finite(hi) and finite(step) and hi>lo and step>0,"Invalid numeric range")
+	return function(n)
+		assert(finite(n),"Invalid number")
+		if n<=lo then return lo elseif n>=hi then return hi end
+		local snapped=lo+math.round((n-lo)/step)*step
+		if math.abs(hi-n)<math.abs(snapped-n) then return hi end
+		return math.clamp(tonumber(string.format("%.12g",snapped)),lo,hi)
+	end
+end
+
+-- Mouse placement can move the caret again after Focused. Re-select once
+-- after that layout pass, unless the player has already changed the text.
+local function selectText(entry)
+	local initial=entry.Text
+	local function selectAll()
+		if entry.Parent and entry:IsFocused() and entry.Text==initial then
+			entry.CursorPosition=#initial+1
+			entry.SelectionStart=1
+		end
+	end
+	selectAll()
+	task.delay(.045,selectAll)
+end
+
+local function editNumber(entry,get,set,format)
+	local function show() entry.Text=format(get()) end
+	entry.Focused:Connect(function()
+		entry.Text=tostring(get())
+		selectText(entry)
+	end)
+	entry.FocusLost:Connect(function()
+		local n=tonumber(entry.Text)
+		if finite(n) then set(n) end
+		show()
+	end)
+	return show
+end
+
+local function slider(group,opts,dual)
+	opts=table.clone(opts)
+	local row,caption=group:_row(opts,opts.Height or 84)
+	local win=group.window
 	local lo,hi,step=opts.Min or 0,opts.Max or 100,opts.Step or 1
-	assert(hi>=lo and step>0,"Invalid range")
+	local snap=bounds(lo,hi,step)
+	local gap=dual and (opts.MinGap or 0) or 0
+	assert(gap>=0 and gap<=hi-lo,"Invalid MinGap")
+	local count=dual and 2 or 1
+	local function normalize(n)
+		if not dual then return snap(n) end
+		assert(#n==2 and finite(n[1]) and finite(n[2]),"Range needs two numbers")
+		local a,b=snap(math.min(n[1],n[2])),snap(math.max(n[1],n[2]))
+		if b-a<gap then b=math.min(hi,a+gap) a=math.max(lo,b-gap) end
+		return {a,b}
+	end
+	opts.Default=opts.Default or (dual and {lo,hi} or lo)
+	local width=dual and 65 or 79
+	local function format(n) return string.format("%.8g",n)..(opts.Unit or "") end
+	caption.Size=u(1,dual and -193 or -123,0,46)
+	local entries,thumbs,halos={},{},{}
+	for i=1,count do
+		local x=-18-width-(count-i)*(width+19)
+		local entry=field(row,i==1 and "Value" or "Upper",u(1,x,0,8),px(width,31),"",nil,win,{Compact=true})
+		entry.TextXAlignment,entry.TextSize,entry.Font=Enum.TextXAlignment.Center,16,bold
+		entries[i]=entry
+	end
+	if dual then box(row,"Separator",u(1,-width-32,0,23),px(9,2),line,2) end
+	local area=button(row,"Slider",px(25,36),u(1,-50,1,-40))
+	local track=box(area,"Track",u(0,0,.5,-3.5),u(1,0,0,7),trackColor,9)
+	local fill=box(track,"Fill",px(0,0),full,white,9)
+	local sheen=new("UIGradient",fill,{})
+	local ticks=opts.Ticks
+	if ticks then
+		local n=math.clamp(math.floor(ticks==true and ((hi-lo)/step) or ticks),2,24)
+		for i=1,n-1 do
+			local mark=box(track,"Stop",pct(i/n,.5),px(3,3),white,3)
+			mark.AnchorPoint,mark.BackgroundTransparency=center,.34
+		end
+	end
+	for i=1,count do
+		local thumb=box(track,i==1 and "Thumb" or "UpperThumb",pct(0,.5),px(21,21),white,14)
+		thumb.AnchorPoint,thumb.ZIndex=center,2
+		local halo=box(thumb,"Halo",pct(.5,.5),px(24,24),win.accent,24)
+		halo.AnchorPoint,halo.BackgroundTransparency,halo.ZIndex=center,1,0
+		local cap=box(thumb,"Cap",pct(.5,.5),full,white,14)
+		cap.AnchorPoint=center
+		stroke(cap,win.accent,0,2)
+		local dot=box(cap,"Dot",pct(.5,.5),px(8,8),win.accent,7)
+		dot.AnchorPoint=center
+		thumbs[i],halos[i]=thumb,halo
+	end
+	local active,over
+	local function paint(v,initial)
+		local t=(initial or active) and 0 or win.speed
+		local first=dual and (v[1]-lo)/(hi-lo) or 0
+		local last=((dual and v[2] or v)-lo)/(hi-lo)
+		move(fill,t,{Position=pct(first,0),Size=pct(last-first,1)})
+		for i,thumb in ipairs(thumbs) do
+			local n=dual and v[i] or v
+			move(thumb,t,{Position=pct((n-lo)/(hi-lo),.5)})
+			entries[i].Text=format(n)
+		end
+	end
+	local c=control(group,row,opts,paint,normalize)
+	local function read(i) return dual and c.value[i] or c.value end
+	local function set(i,n)
+		if not c.enabled then return end
+		if not dual then c:Set(n) return end
+		local v=c:Get()
+		v[i]=i==1 and math.min(n,v[2]-gap) or math.max(n,v[1]+gap)
+		c:Set(v)
+	end
+	for i,entry in ipairs(entries) do
+		editNumber(entry,function() return read(i) end,function(v) set(i,v) end,format)
+	end
+	win:_bind(function(accent)
+		sheen.Color=ColorSequence.new(accent:Lerp(white,.23),accent)
+		for i,thumb in ipairs(thumbs) do
+			local color=opts.Color or accent
+			if opts.Color then sheen.Color=ColorSequence.new(color:Lerp(white,.3),color) end
+			thumb.Cap.UIStroke.Color,thumb.Cap.Dot.BackgroundColor3,halos[i].BackgroundColor3=color,color,color
+			entries[i].TextColor3=color:Lerp(ink,.35)
+		end
+	end)
+	local function heat()
+		for i,thumb in ipairs(thumbs) do
+			local down=active==i
+			local near=not active and over==i
+			local size=down and 39 or (near and 33 or 24)
+			move(halos[i],win.speed,{Size=px(size,size),BackgroundTransparency=down and .77 or near and .86 or 1})
+			local d=down and 12 or near and 10 or 8
+			move(thumb.Cap.Dot,win.speed,{Size=px(d,d)})
+			thumb.ZIndex=(down or near) and 3 or 2
+		end
+	end
+	local function mapped(x)
+		return lo+(hi-lo)*math.clamp((x-track.AbsolutePosition.X)/math.max(1,track.AbsoluteSize.X),0,1)
+	end
+	local function nearest(n)
+		if not dual then return 1 end
+		return n<(read(1)+read(2))/2 and 1 or 2
+	end
+	area.MouseMoved:Connect(function(x)
+		local nextIndex=nearest(mapped(x))
+		if over~=nextIndex then over=nextIndex heat() end
+	end)
+	area.MouseLeave:Connect(function() over=nil heat() end)
+	local detector=new("UIDragDetector",area,{ResponseStyle=Enum.UIDragDetectorResponseStyle.CustomOffset,
+		DragStyle=Enum.UIDragDetectorDragStyle.TranslateLine,DragAxis=Vector2.new(1,0),Enabled=c.enabled})
+	local before
+	local function slide(at)
+		if not active or not c.enabled then return end
+		local n=mapped(at.X)
+		if dual and read(1)==read(2) then
+			local nextIndex=nearest(n)
+			if nextIndex~=active then active=nextIndex heat() end
+		end
+		if snap(n)~=read(active) then set(active,n) end
+	end
+	detector.DragStart:Connect(function(at)
+		if not c.enabled then return end
+		before=c:Get()
+		active=nearest(mapped(at.X))
+		heat() slide(at)
+	end)
+	detector.DragContinue:Connect(slide)
+	detector.DragEnd:Connect(function(at)
+		if not active then return end
+		slide(at)
+		active=nil heat()
+		if opts.DragEnded and c.enabled then opts.DragEnded(c:Get(),before) end
+	end)
+	function c:_deactivate()
+		active,over=nil,nil
+		heat()
+		for _,entry in ipairs(entries) do if entry:IsFocused() then entry:ReleaseFocus() end end
+	end
+	function c:SetRange(min,max,increment)
+		assert(max-min>=gap,"Range too small")
+		local nextStep=increment or step
+		snap=bounds(min,max,nextStep)
+		lo,hi,step=min,max,nextStep
+		self.default=normalize(self.default)
+		return self:Set(self:Get())
+	end
+	function c:Increment(delta,index)
+		local i=dual and index==2 and 2 or 1
+		set(i,read(i)+(delta or step))
+		return self
+	end
+	return c
+end
+
+function Group:Slider(opts) return slider(self,opts,false) end
+function Group:RangeSlider(opts) return slider(self,opts,true) end
+
+function Group:Stepper(opts)
+	local row,label=self:_row(opts)
+	local win=self.window
+	local lo,hi,step=opts.Min or 0,opts.Max or 100,opts.Step or 1
+	local snap=bounds(lo,hi,step)
 	opts.Default=opts.Default or lo
-	local value=field(row,"Value",u(1,-130,.5,-18),px(71,36),"",nil,self.window,{Compact=true})
-	value.TextXAlignment=Enum.TextXAlignment.Center
-	local c=control(self,row,opts,function(n) value.Text=string.format("%.5g",n) end,
-		function(n) return math.clamp(lo+math.round((n-lo)/step)*step,lo,hi) end)
+	label.Size=u(1,-222,1,0)
+	local panel=box(row,"Stepper",u(1,-190,.5,-21),px(172,42),hex("EAF1F2"),12)
+	stroke(panel,line,.45)
+	local value=field(panel,"Value",px(45,4),px(82,34),"",nil,win,{Compact=true})
+	value.TextXAlignment,value.Font=Enum.TextXAlignment.Center,bold
+	local keys={}
+	local function draw(n)
+		value.Text=string.format("%.8g",n)
+		for i,key in ipairs(keys) do
+			local enabled=i==1 and n>lo or i==2 and n<hi
+			key.button.Interactable=enabled
+			key.tint(enabled and win.accent:Lerp(ink,.31) or line)
+			move(key.button,win.speed,{BackgroundTransparency=enabled and 0 or .72})
+		end
+	end
+	local c=control(self,row,opts,draw,function(v) return snap(v) end)
+	local ticket=0
+	function c:Increment(amount)
+		if self.enabled then self:Set(self:Get()+(amount or step)) end
+		return self
+	end
+	function c:SetRange(min,max,increment)
+		snap=bounds(min,max,increment or step)
+		lo,hi,step=min,max,increment or step
+		self.default=snap(self.default)
+		return self:Set(self:Get())
+	end
+	function c:_deactivate()
+		ticket+=1
+		if value:IsFocused() then value:ReleaseFocus() end
+	end
 	for i,delta in ipairs({-1,1}) do
 		local name=delta==-1 and "Minus" or "Plus"
-		local b=button(row,name,u(1,i==1 and -173 or -52,.5,-18),px(35,36),white,10)
-		stroke(b,line,.35)
-		icon(b,delta==-1 and "minus" or "plus",pct(.5,.5),15,muted)
-		b.Activated:Connect(function() c:Set(c:Get()+delta*step) end)
+		local b=button(panel,name,px(i==1 and 4 or 131,4),px(37,34),white,9)
+		local symbol,tint=icon(b,delta==-1 and "minus" or "plus",pct(.5,.5),16,muted)
+		feedback(b,symbol)
+		keys[i]={button=b,tint=tint}
+		local repeated=false
+		local function stop() ticket+=1 end
+		b.MouseButton1Down:Connect(function()
+			stop()
+			repeated=false
+			local token=ticket
+			if opts.Repeat==false then return end
+			task.delay(.38,function()
+				while ticket==token and c.enabled and row.Parent and row.Visible and b.Interactable and self.page.body.Visible
+					and win.frame.Visible and not win.popup and #win.layers==0 do
+					repeated=true
+					c:Increment(delta*step)
+					task.wait(.085)
+				end
+			end)
+		end)
+		b.MouseButton1Up:Connect(stop)
+		b.MouseLeave:Connect(stop)
+		b.Activated:Connect(function()
+			if not repeated and b.Interactable then c:Increment(delta*step) end
+			repeated=false
+		end)
 	end
-	value.FocusLost:Connect(function()
-		local n=tonumber(value.Text)
-		c:Set(n and math.abs(n)<math.huge and n or c:Get())
-	end)
+	editNumber(value,function() return c:Get() end,function(n) if c.enabled then c:Set(n) end end,tostring)
+	win:_bind(function(color) value.TextColor3=color:Lerp(ink,.32) draw(c:Get()) end)
 	return c
 end
 
 function Group:Progress(opts)
-	local row,title=self:_row(opts,73)
-	title.Size=u(1,-105,0,45)
-	local value=text(row,"Value","",u(1,-83,0,0),px(63,45),16,ink,bold,Enum.TextXAlignment.Right)
-	local track=box(row,"Track",px(20,49),u(1,-40,0,7),trackColor,5)
-	local fill=box(track,"Fill",px(0,0),full,self.window.accent,5)
-	self.window:_bind(function(c) fill.BackgroundColor3=c end)
+	local height=opts.Height or 73
+	local row,title=self:_row(opts,height)
+	title.Size=u(1,-105,0,height-20)
+	local value=text(row,"Value","",u(1,-92,0,0),px(72,height-20),16,ink,bold,Enum.TextXAlignment.Right)
+	local track=box(row,"Track",px(20,height-19),u(1,-40,0,8),trackColor,5)
+	local fill=box(track,"Fill",px(0,0),full,white,5)
+	local gradient=new("UIGradient",fill,{})
+	self.window:_bind(function(c)
+		gradient.Color=ColorSequence.new(c:Lerp(white,.28),c)
+		value.TextColor3=c:Lerp(ink,.27)
+	end)
 	opts.Default=opts.Default or 0
 	return control(self,row,opts,function(n,initial)
 		value.Text=tostring(math.round(n)).."%"
-		move(fill,initial and 0 or self.window.speed,{Size=pct(n/100,1)})
+		move(fill,initial and 0 or self.window.speed*1.15,{Size=pct(n/100,1)})
 	end,function(v) return math.clamp(v,0,100) end)
 end
 
@@ -1475,6 +1807,11 @@ local function optionButtons(group,opts,radio)
 	label.Size=u(1,-40,0,40)
 	local area=box(row,"Choices",px(17,39),u(1,-34,1,-50),radio and nil or trackColor,11)
 	area.BackgroundTransparency=radio and 1 or .62
+	local thumb
+	if not radio then
+		thumb=box(area,"Selection",px(3,3),u(1/count,-6,1,-6),white,9)
+		stroke(thumb,ink,.91)
+	end
 	local buttons={}
 	for i,name in ipairs(opts.Options) do
 		local b=button(area,"Choice"..i,radio and px(0,(i-1)*38) or u((i-1)/count,3,0,3),
@@ -1482,29 +1819,31 @@ local function optionButtons(group,opts,radio)
 		if radio then
 			local dot=box(b,"Radio",px(5,11),px(17,17),nil,10)
 			stroke(dot,line,0,1.5)
-			box(dot,"Selected",px(3,3),px(11,11),group.window.accent,8)
+			box(dot,"Selected",pct(.5,.5),px(11,11),group.window.accent,8).AnchorPoint=center
 		end
 		text(b,"Title",name,px(radio and 34 or 0,0),u(1,radio and -38 or 0,1,0),17,ink,medium,
 			radio and Enum.TextXAlignment.Left or Enum.TextXAlignment.Center)
 		buttons[i]=b
 	end
-	local function paint(value)
+	local function paint(value,initial)
+		local t=initial and 0 or group.window.speed
 		for i,b in ipairs(buttons) do
 			local chosen=opts.Options[i]==value
 			local c=group.window.accent
-			b.BackgroundTransparency=chosen and not radio and 0 or 1
-			b.Title.TextColor3=chosen and c:Lerp(ink,.22) or muted
+			b.BackgroundTransparency=1
+			move(b.Title,t,{TextColor3=chosen and c:Lerp(ink,.22) or muted})
+			if chosen and thumb then move(thumb,t*1.23,{Position=u((i-1)/count,3,0,3)},Enum.EasingStyle.Quart) end
 			b.Title.Font=chosen and bold or medium
 			if radio then
 				b.Radio.Selected.BackgroundColor3=c
-				b.Radio.Selected.Visible=chosen
-				b.Radio.UIStroke.Color=chosen and c or line
+				move(b.Radio.Selected,t,{Size=chosen and px(11,11) or px(0,0),BackgroundTransparency=chosen and 0 or 1})
+				move(b.Radio.UIStroke,t,{Color=chosen and c or line})
 			end
 		end
 	end
 	opts.Default=opts.Default or opts.Options[1]
 	local c=control(group,row,opts,paint,function(v) assert(table.find(opts.Options,v),"Unknown option") return v end)
-	group.window:_bind(function() paint(c:Get()) end)
+	group.window:_bind(function() paint(c:Get(),true) end)
 	for i,b in ipairs(buttons) do b.Activated:Connect(function() c:Set(opts.Options[i]) end) end
 	return c
 end
@@ -1528,15 +1867,22 @@ local function picker(group,opts,multi)
 	opts.Options=checkedOptions(opts.Options)
 	local win=group.window
 	local row,label=group:_row(opts,opts.Height or 62)
+	local limit=opts.MaxSelected or math.huge
+	assert(not multi or (limit>=1 and (limit==math.huge or limit%1==0)),"Invalid MaxSelected")
 	label.Size=u(.44,-26,1,0)
 	local open=button(row,"Dropdown",u(.44,0,.5,0),u(.56,-18,0,40),white,11)
 	open.AnchorPoint=Vector2.new(0,.5)
+	if multi then
+		open.Position,open.Size=u(.35,0,.5,0),u(.65,-18,0,42)
+		label.Size=u(.35,-22,1,0)
+	end
 	local paint=surface(open,win)
 	local arrow,tint=icon(open,"down",u(1,-20,.5,0),16,muted)
 	local decorated=(opts.Colors or opts.Icons) and not multi
 	local start=decorated and 43 or 13
 	local value=text(open,"Value","",px(start,0),u(1,-start-(multi and 63 or 36),1,0),17,ink)
-	local badge
+	local badge,c
+	local chips={}
 	local function glyph(parent,name,at)
 		local col=opts.Colors and opts.Colors[name]
 		local id=opts.Icons and opts.Icons[name]
@@ -1552,9 +1898,47 @@ local function picker(group,opts,multi)
 		return dot
 	end
 	if multi then
-		badge=box(open,"Count",u(1,-47,.5,0),px(24,23),white,8)
+		badge=box(open,"Count",u(1,-48,.5,0),px(29,24),white,8)
 		badge.AnchorPoint=center
-		text(badge,"Number","",px(0,0),full,15,ink,bold,Enum.TextXAlignment.Center)
+		text(badge,"Number","",px(0,0),full,14,ink,bold,Enum.TextXAlignment.Center)
+		for i=1,2 do
+			local chip=button(open,"Tag"..i,u(0,7,.5,0),px(62,28),white,8)
+			chip.AnchorPoint=Vector2.new(0,.5)
+			text(chip,"NameLabel","",px(7,0),u(1,-25,1,0),15,ink,medium)
+			local remove=button(chip,"Remove",u(1,-25,0,0),u(0,25,1,0))
+			local cross=icon(remove,"close",pct(.5,.5),11,subtle)
+			feedback(remove,cross)
+			hover(chip,.25)
+			chip.Activated:Connect(function() c:Open() end)
+			remove.Activated:Connect(function()
+				if not c.enabled then return end
+				local list=c:Get()
+				if list[i] then table.remove(list,i) c:Set(list) end
+			end)
+			chips[i]=chip
+		end
+	end
+	local function showTags(v)
+		local width=math.floor(open.AbsoluteSize.X/win.scale.Scale)
+		local n=math.min(#v,width>=166 and 2 or 1)
+		if n==2 and #v>2 and width<194 then n=1 end
+		local more=#v-n
+		local free=math.max(34,width-40-(more>0 and 33 or 0))
+		local each=math.min(n==2 and 78 or 112,math.floor((free-5)/math.max(n,1)))
+		for i,chip in ipairs(chips) do
+			chip.Visible=i<=n
+			if chip.Visible then
+				local col=opts.Colors and opts.Colors[v[i]] or win.accent
+				chip.BackgroundColor3=col:Lerp(white,.81)
+				chip.NameLabel.TextColor3=col:Lerp(ink,.45)
+				chip.NameLabel.Text=v[i]
+				chip.Position=u(0,7+(each+5)*(i-1),.5,0)
+				chip.Size=px(each,28)
+			end
+		end
+		badge.Visible=more>0
+		badge.Number.Text="+"..more
+		value.Visible=n==0
 	end
 	local function normalize(v)
 		if not multi then assert(table.find(opts.Options,v),"Unknown value") return v end
@@ -1564,6 +1948,7 @@ local function picker(group,opts,multi)
 			assert(table.find(opts.Options,name),"Unknown value")
 			if not table.find(list,name) then table.insert(list,name) end
 		end
+		assert(#list<=limit,"Too many selected options")
 		return list
 	end
 	local symbol
@@ -1571,7 +1956,7 @@ local function picker(group,opts,multi)
 		if multi then
 			value.Text=#v==0 and (opts.Placeholder or "未选择") or table.concat(v,"、")
 			value.TextColor3=#v==0 and subtle or ink
-			badge.Number.Text=tostring(#v)
+			showTags(v)
 		else
 			value.Text=v
 			if symbol then symbol:Destroy() end
@@ -1579,7 +1964,20 @@ local function picker(group,opts,multi)
 		end
 	end
 	opts.Default=opts.Default or (multi and {} or opts.Options[1])
-	local c=control(group,row,opts,draw,normalize)
+	c=control(group,row,opts,draw,normalize)
+	if multi then
+		open:GetPropertyChangedSignal("AbsoluteSize"):Connect(function() showTags(c.value) end)
+		function c:Clear() return self:Set({}) end
+		function c:ToggleOption(name)
+			local list=self:Get()
+			local index=table.find(list,name)
+			if index then table.remove(list,index)
+			elseif #list>=limit or not table.find(opts.Options,name) then return false
+			else table.insert(list,name) end
+			self:Set(list)
+			return true
+		end
+	end
 	local set=c.Set
 	function c:Set(nextValue,silent)
 		self:Close()
@@ -1592,6 +1990,7 @@ local function picker(group,opts,multi)
 	end
 	win:_bind(function(color)
 		if badge then
+			showTags(c.value)
 			badge.BackgroundColor3=color:Lerp(white,.81)
 			badge.Number.TextColor3=color:Lerp(ink,.32)
 		end
@@ -1632,7 +2031,7 @@ local function picker(group,opts,multi)
 		local gap=8
 		local w=math.min(safe.X-22,math.max(extent.X,multi and 306 or (searchable and 274 or 198)))
 		local step=win.stacked and 46 or 42
-		local top=searchable and 57 or 8
+		local top=searchable and 57 or (multi and 46 or 8)
 		local bottom=multi and 60 or 8
 		local desired=math.min(#opts.Options,6)*step+top+bottom
 		local below=safe.Y-anchor.Y-extent.Y-gap-10
@@ -1641,12 +2040,18 @@ local function picker(group,opts,multi)
 		local room=up and above or below
 		local floating=anchor.Y<0 or anchor.Y+extent.Y>safe.Y or room<math.min(desired,top+bottom+3*step)
 			or (win.stacked and (searchable or multi))
-		local free=math.min(desired,floating and safe.Y-24 or room)
+		local side=multi and not win.stacked and room<desired and
+			(math.max(safe.X-anchor.X-extent.X,anchor.X)>w+21)
+		if side then floating=false end
+		local free=math.min(desired,(side or floating) and safe.Y-24 or room)
 		local rows=math.floor((free-top-bottom)/step)
 		local h=rows>0 and rows*step+top+bottom or free
 		local x=math.clamp(anchor.X+extent.X-w,11,math.max(11,safe.X-w-11))
 		local y=up and anchor.Y-h-gap or anchor.Y+extent.Y+gap
-		if floating then
+		if side then
+			x=safe.X-anchor.X-extent.X>w+21 and anchor.X+extent.X+gap or anchor.X-w-gap
+			y=math.clamp(anchor.Y+extent.Y/2-h/2,11,math.max(11,safe.Y-h-11))
+		elseif floating then
 			w=math.min(safe.X-24,math.max(w,318))
 			x,y=(safe.X-w)/2,(safe.Y-h)/2
 		end
@@ -1679,9 +2084,14 @@ local function picker(group,opts,multi)
 			dock.Position=target+px(0,up and 5 or -5)
 			move(dock,win.speed,{Position=target})
 		end
-		local search
+		local search,selectAll
+		if multi then
+			selectAll=action(menu,"SelectAll","全选",u(1,-83,0,searchable and 10 or 6),px(73,searchable and 39 or 34),"Ghost",win.accent)
+			selectAll.Caption.TextSize=15
+			if not searchable then text(menu,"Heading",label.Text,px(16,0),u(1,-105,0,46),17,ink,bold) end
+		end
 		if searchable then
-			search=field(menu,"Search",px(10,10),u(1,-20,0,39),opts.SearchPlaceholder or ("搜索"..opts.Label),"",win,{Icon="search"})
+			search=field(menu,"Search",px(10,10),u(1,multi and -102 or -20,0,39),opts.SearchPlaceholder or ("搜索"..opts.Label),"",win,{Icon="search"})
 		end
 		local list=scroll(menu,"Options")
 		list.Position,list.Size=px(7,top),u(1,-14,1,-top-bottom)
@@ -1690,20 +2100,30 @@ local function picker(group,opts,multi)
 		local entries,filtered={},{}
 		local cursor=0
 		local clear,apply
+		local selected={}
 		local function mark(i)
 			local b=entries[i]
 			local name=opts.Options[i]
-			local chosen=multi and table.find(draft,name)~=nil or draft==name
+			local chosen=multi and selected[name] or draft==name
 			local active=filtered[cursor]==i
-			b.BackgroundColor3=chosen and win.accent:Lerp(white,.84) or hex("EDF3F4")
-			b.BackgroundTransparency=(chosen or active) and 0 or 1
+			local mutedItem=multi and not chosen and #draft>=limit
+			local state=chosen and 2 or active and 1 or 0
+			local previous=b:GetAttribute("State")
+			if state~=previous then
+				b:SetAttribute("State",state)
+				move(b,previous and win.speed or 0,{BackgroundColor3=chosen and win.accent:Lerp(white,.84) or hex("EDF3F4"),
+					BackgroundTransparency=(chosen or active) and 0 or 1})
+			end
+			b.Title.TextTransparency=mutedItem and .46 or 0
 			b.Title.TextColor3=chosen and win.accent:Lerp(ink,.34) or ink
 			b.Title.Font=chosen and bold or medium
 			b.Cursor.Enabled=active
 			if multi then
 				b.Tick.BackgroundColor3=chosen and win.accent or white
 				b.Tick.Edge.Color=chosen and win.accent or line
+				if chosen and previous~=2 then pulse(b.Tick,win,previous~=nil) end
 				b.Tick.Icon.Visible=chosen
+				b.Tick.Edge.Transparency=mutedItem and .7 or .12
 			else b.Tick.Visible=chosen end
 		end
 		local function selectIndex(index,scrollTo)
@@ -1719,23 +2139,48 @@ local function picker(group,opts,multi)
 				list.CanvasPosition=Vector2.new(0,math.max(0,math.min(low,math.max(high,offset))))
 			end
 		end
+		local allVisible=false
 		local function update()
-			for _,i in ipairs(filtered) do mark(i) end
 			if multi then
-				apply.Caption.Text=(opts.ConfirmText or "确定").."  ("..#draft..")"
+				table.clear(selected)
+				for _,name in ipairs(draft) do selected[name]=true end
+				allVisible=#filtered>0
+				for _,i in ipairs(filtered) do if not selected[opts.Options[i]] then allVisible=false break end end
+				selectAll.Caption.Text=allVisible and "取消全选" or "全选"
+				selectAll.Interactable=#filtered>0 and (allVisible or #draft<limit)
+				selectAll.Caption.TextTransparency=selectAll.Interactable and 0 or .45
+				local amount=tostring(#draft)..(limit<math.huge and "/"..limit or "")
+				apply.Caption.Text=(opts.ConfirmText or "确定").."  ("..amount..")"
 				clear.Interactable=#draft>0
 				clear.Caption.TextTransparency=#draft==0 and .5 or 0
 			end
+			for _,i in ipairs(filtered) do mark(i) end
 		end
 		local function choose(i)
 			if win.popup~=shield or not i then return end
 			local name=opts.Options[i]
 			if not multi then c:Close() c:Set(name) return end
 			local ix=table.find(draft,name)
-			if ix then table.remove(draft,ix) else table.insert(draft,name) end
+			if ix then table.remove(draft,ix)
+			elseif #draft<limit then table.insert(draft,name)
+			else pulse(apply.Caption,win,true) return end
 			update()
 		end
 		if multi then
+			selectAll.Activated:Connect(function()
+				if not selectAll.Interactable then return end
+				if allVisible then
+					local remove={}
+					for _,i in ipairs(filtered) do remove[opts.Options[i]]=true end
+					for j=#draft,1,-1 do if remove[draft[j]] then table.remove(draft,j) end end
+				else
+					for _,i in ipairs(filtered) do
+						if #draft>=limit then break end
+						if not selected[opts.Options[i]] then table.insert(draft,opts.Options[i]) end
+					end
+				end
+				update()
+			end)
 			box(menu,"Rule",u(0,14,1,-56),u(1,-28,0,1),trackColor)
 			clear=action(menu,"Clear","清空",u(0,10,1,-47),px(65,37),"Ghost",win.accent,function()
 				table.clear(draft) update()
@@ -1783,7 +2228,7 @@ local function picker(group,opts,multi)
 			if searchable then
 				local needed=math.min(h,top+bottom+math.max(1,#filtered)*step)
 				dock.Size=px(w,needed)
-				if up and not floating then dock.Position=target+px(0,math.round((h-needed)*scale)) end
+				if up and not floating and not side then dock.Position=target+px(0,math.round((h-needed)*scale)) end
 			end
 			list.CanvasSize=px(0,step*#filtered)
 			local current=not multi and query=="" and table.find(opts.Options,draft) or 1
@@ -1811,7 +2256,7 @@ local function picker(group,opts,multi)
 			if search and search:IsFocused() then search:ReleaseFocus() end
 			if not win.dead then highlight(false) end
 		end
-		if search and not UserInputService.TouchEnabled then task.defer(function()
+		if search and UserInputService.PreferredInput==Enum.PreferredInput.KeyboardAndMouse then task.defer(function()
 			if win.popup==shield then search:CaptureFocus() end
 		end) end
 		return true
@@ -1820,148 +2265,295 @@ local function picker(group,opts,multi)
 	return c
 end
 function Group:MultiSelect(opts) return picker(self,opts,true) end
-function Group:Dropdown(opts) return picker(self,opts,false) end
+function Group:Dropdown(opts) return picker(self,opts,opts.Multi==true or opts.MultiSelect==true) end
 
 function Group:ColorPicker(opts)
-	local row=self:_row(opts)
+	local owner=self.page
+	local row,label=self:_row(opts)
 	local win=self.window
-	local open=button(row,"ColorPicker",u(1,-17,.5,0),px(143,38),white,10)
-	open.AnchorPoint=Vector2.new(1,.5)
-	stroke(open,line,.22)
-	local swatch=box(open,"Swatch",px(9,7),px(24,24),white,8)
-	stroke(swatch,line,.38)
-	local code=text(open,"Hex","",px(44,0),u(1,-52,1,0),16,ink,bold)
+	local open=button(row,"ColorPicker",u(.44,0,.5,0),u(.56,-18,0,40),white,11)
+	open.AnchorPoint=Vector2.new(0,.5)
+	label.Size=u(.44,-26,1,0)
+	local outline=surface(open,win)
+	local swatch=box(open,"Swatch",px(9,8),px(24,24),white,8)
+	stroke(swatch,ink,.86)
+	local code=text(open,"Hex","",px(43,0),u(1,-69,1,0),16,ink,bold)
+	icon(open,"edit",u(1,-19,.5,0),16,muted)
 	opts.Default=opts.Default or win.accent
-	local c=control(self,row,opts,function(v) swatch.BackgroundColor3=v code.Text="#"..v:ToHex():upper() end)
-	open.Activated:Connect(function()
-		local layer=win:_sheet(opts.Label,"sliders",395,368,{Footer=true})
-		local body=layer.body
-		local plane=button(body,"Saturation",px(5,2),u(1,-10,0,126),white,10)
-		local shade=box(plane,"Value",px(0,0),full,black,10)
-		new("UIGradient",shade,{Transparency=NumberSequence.new(1,0),Rotation=90})
+	local c=control(self,row,opts,function(v,initial)
+		move(swatch,initial and 0 or win.speed,{BackgroundColor3=v})
+		code.Text="#"..v:ToHex():upper()
+	end)
+	local layer
+	local recent=win.recentColors
+	local function remember(col)
+		for i,v in ipairs(recent) do
+			if v:ToHex()==col:ToHex() then table.remove(recent,i) break end
+		end
+		table.insert(recent,1,col)
+		if #recent>6 then table.remove(recent) end
+	end
+	function c:IsOpen() return layer~=nil and not layer.closed end
+	function c:Close()
+		if self:IsOpen() then layer:Close("cancel") end
+		return self
+	end
+	c._deactivate=c.Close
+	local set=c.Set
+	function c:Set(nextValue,silent)
+		self:Close()
+		return set(self,nextValue,silent)
+	end
+	function c:Open()
+		if self:IsOpen() then return layer end
+		if win.dead or not self.enabled or not row.Visible or win.current~=owner
+			or win.mini or not win.frame.Visible or #win.layers>0 then return end
+		local original=self:Get()
+		local picked=original
+		local hue,sat,val=original:ToHSV()
+		local selectors={}
+		local panel=win:_sheet(label.Text,"palette",410,436,{Footer=true,Closed=function(reason)
+			layer,win.colorOwner=nil,nil
+			outline(false)
+			if reason~="Confirm" and opts.Cancelled then opts.Cancelled(original) end
+		end})
+		layer,win.colorOwner=panel,self
+		outline(true)
+		local body=panel.body
+		local plane=button(body,"Saturation",px(8,6),u(1,-16,0,113),white,12)
 		local gradient=new("UIGradient",plane,{})
-		local pointer=box(plane,"Pointer",px(0,0),px(13,13),nil,10)
-		pointer.AnchorPoint=center
-		stroke(pointer,white,0,2)
-		local hue=button(body,"Hue",px(5,139),u(1,-10,0,26),white,12)
+		local shade=box(plane,"Value",px(0,0),full,black,12)
+		new("UIGradient",shade,{Transparency=NumberSequence.new(1,0),Rotation=90})
+		stroke(plane,ink,.88)
+		local cursor=box(plane,"Pointer",pct(0,0),px(17,17),white,15)
+		cursor.AnchorPoint=center
+		stroke(cursor,white,0,2.5)
+		stroke(box(cursor,"Outline",px(-3,-3),u(1,6,1,6),nil,18),ink,.63,1)
+		local rail=button(body,"Hue",px(8,0),u(1,-16,0,35))
+		local spectrum=box(rail,"Spectrum",u(0,0,.5,-6),u(1,0,0,12),white,9)
 		local seq={}
 		for i=0,6 do table.insert(seq,ColorSequenceKeypoint.new(i/6,Color3.fromHSV(i/6,1,1))) end
-		new("UIGradient",hue,{Color=ColorSequence.new(seq)})
-		local thumb=box(hue,"Thumb",pct(0,.5),px(6,24),white,4)
+		new("UIGradient",spectrum,{Color=ColorSequence.new(seq)})
+		local thumb=box(spectrum,"Thumb",pct(0,.5),px(16,16),white,10)
 		thumb.AnchorPoint=center
-		stroke(thumb,ink,.6)
-		local preview=box(body,"Preview",px(5,181),px(42,40),white,10)
-		local entry,editor=field(body,"Hex",px(58,181),u(1,-64,0,40),"#RRGGBB",nil,win)
-		local h,s,v=c:Get():ToHSV()
-		local function paint()
-			local col=Color3.fromHSV(h,s,v)
-			preview.BackgroundColor3=col
-			entry.Text="#"..col:ToHex():upper()
+		stroke(thumb,white,0,3)
+		stroke(box(thumb,"Edge",px(-3,-3),u(1,6,1,6),nil,14),ink,.7)
+		local compare=box(body,"Compare",px(6,0),u(1,-12,0,40))
+		local before=button(compare,"Original",px(0,0),px(43,40),original,10)
+		icon(before,"reset",pct(.5,.5),19,readable(original))
+		stroke(before,ink,.83)
+		local preview=box(compare,"Preview",px(47,0),px(43,40),original,10)
+		stroke(preview,ink,.83)
+		local entry,editor=field(compare,"Hex",px(100,0),u(1,-100,0,40),"#RRGGBB","",win,{Clearable=false})
+		entry.TextXAlignment,entry.Font=Enum.TextXAlignment.Center,bold
+		entry.Focused:Connect(function() selectText(entry) end)
+		local channels=box(body,"Channels",px(6,0),u(1,-12,0,37))
+		local fields,views={},{}
+		for i,id in ipairs({"R","G","B"}) do
+			local group=box(channels,id,u((i-1)/3,(i-1)*3,0,0),u(1/3,-6,1,0))
+			local f,v=field(group,"Value",px(0,0),full,"0","",win,{Compact=true})
+			f.Position,f.Size,f.TextXAlignment=px(24,0),u(1,-29,1,0),Enum.TextXAlignment.Center
+			local col=({hex("A75D58"),hex("33745F"),hex("4E7098")})[i]
+			text(v.root,"Channel",id,px(10,0),px(17,37),16,col,bold)
+			fields[i],views[i]=f,v
+			f.Focused:Connect(function() selectText(f) end)
+		end
+		local strip=box(body,"Palette",px(7,0),u(1,-14,0,38))
+		text(strip,"Hint",#recent>0 and "最近使用" or "常用颜色",px(0,0),px(80,38),15,muted)
+		local samples=box(strip,"Samples",px(80,0),u(1,-80,1,0))
+		local function layout()
+			local available=math.floor(body.AbsoluteWindowSize.Y/panel.scale.Scale+.5)
+			local compact=available<250
+			local h=math.clamp(available-(compact and 171 or 183),56,117)
+			plane.Size=u(1,-16,0,h)
+			rail.Position=px(8,h+(compact and 6 or 9))
+			compare.Position=px(6,h+(compact and 43 or 49))
+			channels.Position=px(6,h+(compact and 88 or 98))
+			strip.Position=px(7,h+(compact and 131 or 143))
+			body.CanvasSize=px(0,h+(compact and 170 or 182))
+		end
+		body:GetPropertyChangedSignal("AbsoluteSize"):Connect(layout)
+		panel.scale:GetPropertyChangedSignal("Scale"):Connect(layout)
+		layout()
+		local function paint(notify)
+			preview.BackgroundColor3,cursor.BackgroundColor3=picked,picked
+			local tint=Color3.fromHSV(hue,1,1)
+			gradient.Color=ColorSequence.new(white,tint)
+			cursor.Position=pct(sat,1-val)
+			thumb.Position,thumb.BackgroundColor3=pct(hue,.5),tint
+			entry.Text="#"..picked:ToHex():upper()
 			entry.TextColor3=ink
 			editor:Paint(false)
-			gradient.Color=ColorSequence.new(white,Color3.fromHSV(h,1,1))
-			pointer.Position=pct(s,1-v)
-			thumb.Position=pct(h,.5)
-		end
-		local function drag(b,fn)
-			local d=new("UIDragDetector",b,{ResponseStyle=Enum.UIDragDetectorResponseStyle.CustomOffset})
-			local function change(at)
-				local f=(at-b.AbsolutePosition)/b.AbsoluteSize
-				fn(math.clamp(f.X,0,1),math.clamp(f.Y,0,1))
-				paint()
+			for i,v in ipairs({picked.R,picked.G,picked.B}) do
+				fields[i].Text=tostring(math.round(255*v))
+				views[i]:Paint(false)
 			end
-			d.DragStart:Connect(change)
-			d.DragContinue:Connect(change)
-			d.DragEnd:Connect(change)
+			for _,item in ipairs(selectors) do item.tick.Visible=item.color:ToHex()==picked:ToHex() end
+			if notify and opts.Preview then opts.Preview(picked) end
 		end
-		drag(plane,function(x,y) s,v=x,1-y end)
-		drag(hue,function(x) h=x end)
-		local function parse()
-			local digits=entry.Text:match("^#?(%x%x%x%x%x%x)$")
-			if not digits then editor:Paint(true) entry.TextColor3=danger return false end
-			h,s,v=hex(digits):ToHSV()
-			paint()
+		local function selectColor(col)
+			picked=col
+			local nextHue,s,v=col:ToHSV()
+			if s>0 then hue=nextHue end
+			sat,val=s,v
+			paint(true)
+		end
+		local function parse(input)
+			local digits=entry.Text:match("^%s*#?(%x+)%s*$")
+			if not digits or (#digits~=3 and #digits~=6) then
+				entry.TextColor3=danger editor:Paint(true)
+				return false
+			end
+			if #digits==3 then digits=digits:gsub("%x","%0%0") end
+			local nums={}
+			local valid=true
+			for i,box in ipairs(fields) do
+				local n=tonumber(box.Text)
+				local bad=not finite(n) or n%1~=0 or n<0 or n>255
+				views[i]:Paint(bad)
+				if bad then valid=false else nums[i]=n end
+			end
+			if not valid then return false end
+			if input==entry or digits:lower()~=picked:ToHex():lower() then
+				selectColor(hex(digits))
+			elseif input or nums[1]~=math.round(picked.R*255) or nums[2]~=math.round(picked.G*255) or nums[3]~=math.round(picked.B*255) then
+				selectColor(rgb(nums[1],nums[2],nums[3]))
+			end
 			return true
 		end
-		entry.FocusLost:Connect(parse)
-		paint()
-		layer:Buttons(pairActions(opts,function()
-			if not parse() then return false end
-			c:Set(preview.BackgroundColor3)
-		end))
-	end)
+		entry.FocusLost:Connect(function() if not panel.closed then parse(entry) end end)
+		for _,box in ipairs(fields) do box.FocusLost:Connect(function() if not panel.closed then parse(box) end end) end
+		before.Activated:Connect(function() selectColor(original) end)
+		local colors=table.clone(recent)
+		for _,col in ipairs(opts.Presets or {win.accent,hex("517FA0"),hex("8273A1"),hex("B17469"),hex("D5AD62"),hex("374652")}) do
+			if #colors>=6 then break end
+			local duplicate=false
+			for _,old in ipairs(colors) do if col:ToHex()==old:ToHex() then duplicate=true end end
+			if not duplicate then table.insert(colors,col) end
+		end
+		for i,col in ipairs(colors) do
+			local button=button(samples,"Color"..i,pct((i-1)/#colors,0),pct(1/#colors,1))
+			local tile=box(button,"Tile",pct(.5,.5),px(25,25),col,9)
+			tile.AnchorPoint=center
+			stroke(tile,ink,.87)
+			feedback(button,tile)
+			local tick=icon(tile,"check",pct(.5,.5),15,readable(col))
+			table.insert(selectors,{tick=tick,color=col})
+			button.Activated:Connect(function() selectColor(col) end)
+		end
+		local function drag(b,handle,fn)
+			local d=new("UIDragDetector",b,{ResponseStyle=Enum.UIDragDetectorResponseStyle.CustomOffset})
+			local scale=new("UIScale",handle,{Scale=1})
+			local function change(at)
+				if panel.closed then return end
+				local f=(at-b.AbsolutePosition)/b.AbsoluteSize
+				fn(math.clamp(f.X,0,1),math.clamp(f.Y,0,1))
+				picked=Color3.fromHSV(hue,sat,val)
+				paint(true)
+			end
+			d.DragStart:Connect(function(at) move(scale,.11,{Scale=1.18}) change(at) end)
+			d.DragContinue:Connect(change)
+			d.DragEnd:Connect(function(at) move(scale,.15,{Scale=1}) change(at) end)
+		end
+		drag(plane,cursor,function(x,y) sat,val=x,1-y end)
+		drag(rail,thumb,function(x) hue=x end)
+		function panel:GetDraft() return picked end
+		function panel:TryApply()
+			if self.closed or not parse() then return false end
+			remember(picked)
+			self:Close("Confirm")
+			set(c,picked)
+			return true
+		end
+		paint(false)
+		panel:Buttons(pairActions(opts,function() return panel:TryApply() end))
+		return panel
+	end
+	open.Activated:Connect(function() c:Open() end)
 	return c
 end
 
 function Group:Toggle(opts)
-	local r=self:_row(opts)
+	local r,label=self:_row(opts)
 	local win=self.window
-	local hit=button(r,"Toggle",px(0,0),full,white,12)
-	hit.BackgroundTransparency=1
-	hover(hit,.64)
-	local track=box(hit,"Switch",u(1,-17,.5,0),px(43,24),line,20)
+	local hit=button(r,"Toggle",px(0,0),full,nil,12)
+	label.Size=u(1,opts.Settings and -150 or -92,1,0)
+	local track=box(hit,"Switch",u(1,opts.Settings and -64 or -18,.5,0),px(49,27),line,16)
 	track.AnchorPoint=Vector2.new(1,.5)
-	local knob=box(track,"Knob",pct(0,.5),px(18,18),white,20)
+	local rim=stroke(track,line,.44)
+	local glow=box(track,"Halo",pct(.5,.5),u(1,8,1,8),win.accent,24)
+	glow.AnchorPoint,glow.BackgroundTransparency=center,1
+	glow.ZIndex=0
+	local knob=box(track,"Knob",pct(0,.5),px(21,21),white,18)
 	knob.AnchorPoint=center
-	stroke(knob,line,.8)
-	if opts.Settings then
-		track.Position=u(1,-64,.5,0)
-		local more=button(r,"Settings",u(1,-49,.5,-17),px(34,34),white,9)
-		icon(more,"sliders",pct(.5,.5),17,muted)
-		stroke(more,line,.32)
-		more.Activated:Connect(function() win:Menu({Title=opts.Label,Items=opts.Settings}) end)
-	end
+	stroke(knob,ink,.88)
+	local yes,tint=icon(knob,"check",pct(.5,.5),14,win.accent)
+	local no=box(knob,"Dash",pct(.5,.5),px(8,2),subtle,2)
+	no.AnchorPoint=center
+	local dragging,hovered=false,false
 	local function paint(on,init)
 		local t=init and 0 or win.speed
-		move(track,t,{BackgroundColor3=on and win.accent or hex("A4B4B6")})
-		move(knob,t,{Position=on and u(1,-12,.5,0) or u(0,12,.5,0),BackgroundColor3=white})
+		local bg=on and win.accent or hex("BECCCF")
+		move(track,t,{BackgroundColor3=bg})
+		move(rim,t,{Color=bg:Lerp(ink,.14)})
+		move(knob,t*1.22,{Position=u(on and 1 or 0,on and -13.5 or 13.5,.5,0)},Enum.EasingStyle.Quart)
+		yes.Visible,no.Visible=on,not on
+		tint(win.accent:Lerp(ink,.23))
+		if not init then pulse(on and yes or no,win,true) end
 	end
 	opts.Default=opts.Default==true
 	local c=control(self,r,opts,paint)
-	win:_bind(function() paint(c:Get(),true) end)
+	local function light()
+		move(glow,win.speed,{BackgroundTransparency=dragging and .76 or (hovered and .87 or 1)})
+		move(knob,win.speed*.7,{Size=px(dragging and 24 or 21,21)})
+	end
+	hit.MouseEnter:Connect(function() hovered=true light() end)
+	hit.MouseLeave:Connect(function() hovered=false light() end)
+	win:_bind(function(col) glow.BackgroundColor3=col paint(c:Get(),true) end)
+	function c:Toggle() return self:Set(not self:Get()) end
+	if opts.Settings then
+		local more=button(r,"Settings",u(1,-49,.5,-17),px(34,34),white,9)
+		local symbol=icon(more,"sliders",pct(.5,.5),17,muted)
+		feedback(more,symbol)
+		stroke(more,line,.32)
+		more.Activated:Connect(function() win:Menu({Title=opts.Label,Items=opts.Settings}) end)
+	end
 	if opts.Keybind then
 		local bind=table.clone(opts.Keybind)
 		bind.Label=bind.Label or opts.Label.."快捷键"
 		bind.Target=c
 		c.Keybind=self:Keybind(bind)
 	end
-	hit.Activated:Connect(function() c:Set(not c:Get()) end)
-	return c
-end
-
-function Group:Slider(opts)
-	local r,caption=self:_row(opts,84)
-	local lo,hi,step=opts.Min or 0,opts.Max or 100,opts.Step or 1
-	assert(hi>lo and step>0,"Invalid slider range")
-	opts.Default=opts.Default or lo
-	caption.Size=u(1,-102,0,47)
-	local value=text(r,"Value","",u(1,-88,0,0),px(68,47),16,ink,bold,Enum.TextXAlignment.Right)
-	local area=button(r,"Slider",px(25,36),u(1,-50,0,41))
-	local track=box(area,"Track",u(0,0,.5,-2.5),u(1,0,0,5),trackColor,9)
-	local fill=box(track,"Fill",px(0,0),full,white,9)
-	local knob=box(track,"Thumb",pct(0,.5),px(16,16),white,12)
-	knob.AnchorPoint=center
-	local rim=stroke(knob,white,0,2.25)
-	self.window:_bind(function(accent)
-		fill.BackgroundColor3,rim.Color,value.TextColor3=accent,accent,accent:Lerp(ink,.25)
-	end)
-	local c=control(self,r,opts,function(n)
-		local fraction=(n-lo)/(hi-lo)
-		fill.Size=pct(fraction,1)
-		knob.Position=pct(fraction,.5)
-		value.Text=string.format("%.5g",n)..(opts.Unit or "")
-	end,function(n)
-		return math.clamp(lo+math.round((n-lo)/step)*step,lo,hi)
-	end)
-	local function slide(at)
-		local ratio=(at.X-track.AbsolutePosition.X)/math.max(1,track.AbsoluteSize.X)
-		c:Set(lo+(hi-lo)*math.clamp(ratio,0,1))
+	local detector=new("UIDragDetector",track,{ResponseStyle=Enum.UIDragDetectorResponseStyle.CustomOffset,
+		DragStyle=Enum.UIDragDetectorDragStyle.TranslateLine,DragAxis=Vector2.new(1,0),Enabled=c.enabled})
+	local start,ignore
+	local function ratio(at)
+		return math.clamp((at.X-track.AbsolutePosition.X)/math.max(track.AbsoluteSize.X,1),0,1)
 	end
-	local d=new("UIDragDetector",area,{ResponseStyle=Enum.UIDragDetectorResponseStyle.CustomOffset,
-		DragStyle=Enum.UIDragDetectorDragStyle.TranslateLine,DragAxis=Vector2.new(1,0)})
-	d.DragStart:Connect(slide)
-	d.DragContinue:Connect(slide)
-	d.DragEnd:Connect(slide)
+	detector.DragStart:Connect(function(at)
+		if not c.enabled then return end
+		start,dragging,ignore=at.X,true,true
+		light()
+	end)
+	detector.DragContinue:Connect(function(at)
+		if not dragging then return end
+		local f=math.clamp((ratio(at)*49-13.5)/22,0,1)
+		move(knob,0,{Position=u(0,13.5+22*f,.5,0)})
+		move(track,0,{BackgroundColor3=hex("BECCCF"):Lerp(win.accent,f)})
+	end)
+	function c:_deactivate()
+		dragging,hovered,ignore=false,false,false
+		light() paint(self:Get(),true)
+	end
+	detector.DragEnd:Connect(function(at)
+		if not dragging then return end
+		dragging=false
+		light()
+		task.defer(function() ignore=false end)
+		if not c.enabled or not r.Visible or not self.page.body.Visible then paint(c:Get(),true) return end
+		if math.abs(at.X-start)<4 then c:Toggle() else c:Set(ratio(at)>=.5) end
+	end)
+	hit.Activated:Connect(function() if not ignore and c.enabled then c:Toggle() end end)
 	return c
 end
 
@@ -2066,25 +2658,53 @@ function Group:Input(opts)
 end
 
 function Group:Colors(opts)
+	assert(type(opts.Options)=="table" and #opts.Options>0,"Colors requires swatches")
 	local r,label=self:_row(opts)
 	local chips={}
+	local win=self.window
 	opts.Default=opts.Default or opts.Options[1]
-	label.Size=u(1,-#opts.Options*35-64,1,0)
-	local c=control(self,r,opts,function(color)
-		for v,mark in pairs(chips) do mark.Visible=v==color end
-	end)
+	local function draw(color,initial)
+		for _,item in ipairs(chips) do
+			local chosen=item.color:ToHex()==color:ToHex()
+			local changed=item.mark.Visible~=chosen
+			item.mark.Visible=chosen
+			if chosen and changed then pulse(item.swatch,win,not initial) end
+			move(item.edge,initial and 0 or win.speed,{Transparency=chosen and 0 or 1})
+		end
+	end
+	local c=control(self,r,opts,draw)
 	for i,color in ipairs(opts.Options) do
-		local x=-34-35*(#opts.Options-i)
-		local hit=button(r,"Color"..i,u(1,x,.5,0),px(35,44))
+		local hit=button(r,"Color"..i,px(0,0),px(36,40))
 		hit.AnchorPoint=center
+		local ring=box(hit,"Ring",pct(.5,.5),px(31,31),nil,20)
+		ring.AnchorPoint=center
 		local swatch=box(hit,"Swatch",pct(.5,.5),px(24,24),color,20)
 		swatch.AnchorPoint=center
-		local mark=icon(swatch,"check",pct(.5,.5),16,white)
-		chips[color]=mark
-		stroke(swatch,color,.5)
-		mark.Visible=color==c:Get()
+		local mark=icon(swatch,"check",pct(.5,.5),16,readable(color))
+		stroke(swatch,ink,.83)
+		chips[i]={color=color,mark=mark,swatch=swatch,hit=hit,edge=stroke(ring,color:Lerp(ink,.16),1,1.5)}
+		local scale=new("UIScale",swatch,{Name="Pop"})
+		hit.MouseEnter:Connect(function() move(scale,win.speed,{Scale=1.09}) end)
+		hit.MouseLeave:Connect(function() move(scale,win.speed,{Scale=1}) end)
 		hit.Activated:Connect(function() c:Set(color) end)
 	end
+	local function arrange()
+		local width=r.AbsoluteSize.X/win.scale.Scale
+		if width<1 then return end
+		local inline=width-#chips*36>=123
+		local columns=inline and #chips or math.max(1,math.floor((width-36)/36))
+		local h=inline and 62 or 45+40*math.ceil(#chips/columns)
+		label.Size=inline and u(1,-#chips*36-42,1,0) or u(1,-40,0,36)
+		for i,item in ipairs(chips) do
+			local x=inline and width-36-(#chips-i)*36 or 36+((i-1)%columns)*36
+			local y=inline and 31 or 56+math.floor((i-1)/columns)*40
+			item.hit.Position=px(x,y)
+		end
+		if r.Size.Y.Offset~=h then r.Size=u(1,0,0,h) self:_flow() end
+	end
+	r:GetPropertyChangedSignal("AbsoluteSize"):Connect(arrange)
+	arrange()
+	draw(c:Get(),true)
 	return c
 end
 
@@ -2113,6 +2733,6 @@ function Page:Actions(list)
 	return result
 end
 
-UI.Version="1.1.0"
+UI.Version="1.2.0"
 UI.Icon=icon
 return UI
