@@ -1,5 +1,5 @@
 -- Aster UI · v1.3 · Client ModuleScript
--- Place AsterUI in ReplicatedStorage. The demo is a separate LocalScript.
+-- In Roblox Studio, require ReplicatedStorage.AsterUI from a LocalScript.
 local TweenService = game:GetService("TweenService")
 local Players = game:GetService("Players")
 local UI, Window, Page, Group = {}, {}, {}, {}
@@ -556,17 +556,53 @@ function Window:_layout()
 	self:_position(self.offset)
 end
 
+-- Keep both screens together. Ordinary LocalScripts cannot write to CoreGui.
+local function mountScreens(gui,backGui,parent)
+	local created
+	if not parent then
+		local ok,root=pcall(function()
+			local core=game:GetService("CoreGui")
+			local folder=core:FindFirstChild("AsterUI")
+			if not folder then
+				created=Instance.new("Folder")
+				created.Name="AsterUI"
+				created:SetAttribute("AsterUIContainer",true)
+				created.Parent=core
+				folder=created
+			elseif not folder:IsA("Folder") then
+				return nil
+			end
+			gui.Parent=folder
+			backGui.Parent=folder
+			return folder
+		end)
+		if ok and root then return root end
+		parent=Players.LocalPlayer:WaitForChild("PlayerGui")
+	end
+	gui.Parent=parent
+	backGui.Parent=parent
+	if created then created:Destroy() end
+	return nil
+end
+
+local function releaseContainer(folder)
+	-- Destroying may fire before the window is detached from the folder.
+	if folder.Parent and folder:GetAttribute("AsterUIContainer") and #folder:GetChildren()==0 then
+		folder:Destroy()
+	end
+end
+
 function UI.new(config)
 	config=config or {}
-	local parent=config.Parent or Players.LocalPlayer:WaitForChild("PlayerGui")
 	local order=config.DisplayOrder or 40
 	local self=setmetatable({pages={},visits={},undo={},redo={},recentColors={},layers={},flags={},flagOrder={},usedKeys={},paints={},shadows={},offset=Vector2.zero,speed=.16,version=0,
 		accent=config.Accent or defaultAccent,queue={},duration=config.Duration or 3,
 		maxNotices=math.clamp(math.floor(config.MaxNotifications or 3),1,3),noticeIcons=true,bottomNotice=config.BottomNotice==true},Window)
-	self.gui=new("ScreenGui",parent,{Name=config.Name or "AsterUI",ResetOnSpawn=false,DisplayOrder=order,
+	self.gui=new("ScreenGui",nil,{Name=config.Name or "AsterUI",ResetOnSpawn=false,DisplayOrder=order,
 		ScreenInsets=Enum.ScreenInsets.CoreUISafeInsets,ZIndexBehavior=Enum.ZIndexBehavior.Sibling})
-	self.backGui=new("ScreenGui",parent,{Name=self.gui.Name.."Backdrop",ResetOnSpawn=false,DisplayOrder=order-1,
+	self.backGui=new("ScreenGui",nil,{Name=self.gui.Name.."Backdrop",ResetOnSpawn=false,DisplayOrder=order-1,
 		ScreenInsets=Enum.ScreenInsets.None,ZIndexBehavior=Enum.ZIndexBehavior.Sibling})
+	local container=mountScreens(self.gui,self.backGui,config.Parent)
 	self.keys=new("InputContext",self.gui,{Name="AsterKeys",Enabled=true,Priority=1150,Sink=false})
 	local released=game:GetService("UserInputService").InputEnded:Connect(function(io)
 		if io.KeyCode.Name==self.capturedKey then self.capturedKey=nil end
@@ -580,6 +616,7 @@ function UI.new(config)
 		self:_dismissPopup()
 		self:ClearNotifications()
 		self.backGui:Destroy()
+		if container then task.defer(releaseContainer,container) end
 	end)
 	self.backdrop=box(self.backGui,"Mist",px(0,0),full,glass)
 	self.backdrop.BackgroundTransparency=.9

@@ -1,0 +1,72 @@
+---
+description: 管理 CoreGui、PlayerGui、自定义父级和多个窗口。
+---
+
+# 窗口与挂载
+
+在[快速接入](guide.md)的导入语句后调用 `ui.new`。每个窗口有一层主界面和一层独立背景。通知和弹窗都位于主界面内。
+
+```luau
+local win = ui.new({
+    Name = "Settings",
+    Title = "设置",
+    Accent = Color3.fromHex("467B76"),
+    Opacity = 0.8,
+    DisplayOrder = 40,
+    Duration = 3,
+    MaxNotifications = 3,
+})
+```
+
+## 默认位置
+
+允许写入 `CoreGui` 时，各个窗口共用 `CoreGui/AsterUI/` 文件夹。上面的窗口会生成以下结构。
+
+```text
+CoreGui
+└── AsterUI
+    ├── Settings
+    └── SettingsBackdrop
+```
+
+普通 Roblox 客户端的 `LocalScript` 无权写入 `CoreGui` 时，两层界面直接挂到本地玩家的 `PlayerGui`。如果 `CoreGui` 中已存在名为 `AsterUI` 的非文件夹实例，库也会使用 `PlayerGui`，保留原实例。
+
+## 指定父级
+
+传入 `Parent` 时，两个 ScreenGui 直接使用该父级。下面的代码替代前面的 `ui.new` 调用。
+
+```luau
+local player = game:GetService("Players").LocalPlayer
+local win = ui.new({
+    Name = "Settings",
+    Parent = player:WaitForChild("PlayerGui"),
+})
+```
+
+## 窗口参数
+
+| 参数 | 默认值 | 作用 |
+| --- | --- | --- |
+| `Name` | `"AsterUI"` | 主 ScreenGui 的名称。背景名称追加 `Backdrop` |
+| `Title` | `"Aster"` | 标题栏文字 |
+| `Accent` | `#467B76` | 接受 Color3，用于选中项和主按钮 |
+| `Opacity` | `0.78` | 不透明度，范围 0.35 到 1 |
+| `DisplayOrder` | `40` | 主界面显示顺序，背景比它低一层 |
+| `Duration` | `3` | 默认通知停留秒数 |
+| `MaxNotifications` | `3` | 同屏通知上限，取值 1 到 3 |
+
+## 控制与清理
+
+| 方法 | 行为 |
+| --- | --- |
+| `win:SetVisible(false)` | 隐藏窗口，保留浮动入口和显隐快捷键 |
+| `win:Toggle()` | 切换显隐，最小化时恢复窗口 |
+| `win:SetMinimized(true)` | 收起内容，保留标题栏 |
+| `win:Center()` | 将窗口移回屏幕中央 |
+| `win:SetAccent(color)` | 更换强调色 |
+| `win:SetGlass(0.8)` | 设置窗口不透明度 |
+| `win:SetShadow(false)` | 关闭窗口投影 |
+| `win:SetMotion(false)` | 关闭过渡动画 |
+| `win:Destroy()` | 销毁当前窗口、背景、通知和相关连接 |
+
+多个窗口共用同一文件夹时，销毁其中一个不会关闭其他窗口。最后一个窗口销毁后，库会移除自己创建且已清空的文件夹。原先就存在的文件夹和你传入的父级会保留。

@@ -1,22 +1,21 @@
-[![Aster UI · Roblox 与 Luau 磨砂窗口预览](docs/screenshots/Aster-Cover.png)](docs/gallery.md)
+[![Aster UI · Roblox 磨砂窗口预览](docs/screenshots/Aster-Cover.png)](https://golt.gitbook.io/aster-ui/)
 
 <p align="center">
   <strong>Aster UI</strong> 是一个单文件 Roblox 界面库，磨砂窗口可自动适配桌面和手机。
 </p>
 
 <p align="center">
-  <a href="examples/AsterDemo.rbxl"><strong>示例工程</strong></a> · <a href="#快速接入">快速接入</a> · <a href="docs/gallery.md">图集</a> · <a href="docs/guide.md">手册</a> · <a href="src/main.luau">源码</a>
+  <a href="https://golt.gitbook.io/aster-ui/"><strong>GitBook 文档</strong></a> · <a href="#快速接入">快速接入</a> · <a href="https://golt.gitbook.io/aster-ui/gallery">图集</a> · <a href="src/main.luau">源码</a>
 </p>
 
-## 试用控件
+## 控件预览
 
-在 Roblox Studio 打开 [AsterDemo.rbxl](examples/AsterDemo.rbxl)，点击 **Play**。点顶部的 **12** 浏览全部标签，或用放大镜搜索「颜色」。
+[![调色盘可输入 HEX 和 RGB，多选菜单支持搜索，三条通知各自计时](docs/screenshots/Aster-Components.png)](https://golt.gitbook.io/aster-ui/gallery)
 
-[![调色盘可输入 HEX 和 RGB，多选菜单支持搜索，三条通知各自计时](docs/screenshots/Aster-Components.png)](docs/gallery.md#调色与数值)
-
-- **调色**　点「自定义色」，拖动色板或输入 HEX。确认后点「应用主题」给窗口换色。
-- **选择**　勾选多种通知类型，点「确定」再点「发送选中」，查看通知队列。
-- **预设**　导入 JSON 前可以[逐项核对更改](docs/gallery.md#配置与预设)，应用后也能撤销。三个预设只在本次运行中有效。
+- [颜色选择器](https://golt.gitbook.io/aster-ui/reference/colors)　拖动色板或输入 HEX 和 RGB，确认后应用主题。
+- [多选下拉框](https://golt.gitbook.io/aster-ui/reference/choices)　搜索、批量勾选、限制选择数量，确认前可放弃修改。
+- [通知队列](https://golt.gitbook.io/aster-ui/reference/notifications)　独立计时，支持成功、提示、提醒和错误四种状态。
+- [配置管理](https://golt.gitbook.io/aster-ui/configuration)　导入 JSON 前逐项核对更改，应用后可以撤销或重做。
 
 ## 快速接入
 
@@ -39,30 +38,37 @@ local ui = loadstring(game:HttpGet("https://raw.githubusercontent.com/Zhoufuz/As
 
 ## 创建第一个窗口
 
-将这段代码接在任一导入语句后。用 Studio 时，也可以直接复制 [完整 LocalScript](examples/Quickstart.client.luau)。
+将这段代码接在任一导入语句后。打开面板后，拖动滑块可以调整窗口的不透明度。
 
 ```luau
-local window = ui.new({Name = "AsterQuickstart", Title = "Aster", Opacity = 0.8})
-local page = window:Tab("设置")
-local group = page:Group("窗口", "sliders")
+local win = ui.new({Name = "Settings", Title = "Aster", Opacity = 0.8})
+local tab = win:Tab("设置")
+local group = tab:Group("窗口", "sliders")
 
 group:Toggle({
-    Label = "显示投影", Default = true,
-    Changed = function(on) window:SetShadow(on) end,
+    Label = "显示投影", Flag = "shadow", Default = true,
+    Changed = function(on) win:SetShadow(on) end,
 })
 
 group:Slider({
-    Label = "不透明度", Min = 35, Max = 100, Default = 80, Unit = "%",
-    Changed = function(value) window:SetGlass(value / 100) end,
+    Label = "不透明度", Flag = "opacity",
+    Min = 35, Max = 100, Default = 80, Unit = "%",
+    Changed = function(value) win:SetGlass(value / 100) end,
 })
 
-group:Keybind({Label = "显示或隐藏窗口", WindowToggle = true})
+group:Keybind({
+    Label = "显示或隐藏窗口", Flag = "windowKey", WindowToggle = true,
+})
 ```
 
-点 **None** 后按键，即可用它切换窗口显隐。监听时再点一次可取消，按 <kbd>Backspace</kbd> 或 <kbd>Delete</kbd> 清除绑定。
+点击 **None** 再按键，绑定窗口显隐快捷键。监听时再次点击可取消，按 <kbd>Backspace</kbd> 或 <kbd>Delete</kbd> 清除绑定。
+
+## 界面位置
+
+默认将主界面和背景放在 `CoreGui/AsterUI/` 下。普通 Roblox 客户端无权写入 `CoreGui` 时，自动使用本地玩家的 `PlayerGui`。传入 `Parent` 可以[指定父级](https://golt.gitbook.io/aster-ui/window)。
 
 ---
 
 <p align="center">
-  <a href="docs/guide.md#组件速查">组件速查</a> · <a href="examples/AsterDemo.client.luau">示例代码</a> · <a href="docs/guide.md#回归测试">测试</a> · <a href="LICENSE">MIT</a>
+  <a href="https://golt.gitbook.io/aster-ui/reference">组件速查</a> · <a href="https://golt.gitbook.io/aster-ui/window/keybinds">按键绑定</a> · <a href="docs/SUMMARY.md">文档源码</a> · <a href="LICENSE">MIT</a>
 </p>
