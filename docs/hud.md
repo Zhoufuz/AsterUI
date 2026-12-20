@@ -24,7 +24,7 @@ local watermark = win:Watermark({
     Title = 'Aster <font color="rgb(65,132,124)">UI</font>',
     User = true, FPS = true, Ping = true, Time = true,
 })
-local keys = win:Hotkeys({ShowUnbound = true, MaxRows = 5})
+local keys = win:Hotkeys({Style = "Glass", ShowUnbound = true, MaxRows = 5})
 local shortcut = win:QuickButton({Label = "窗口阴影", Icon = "stack", Target = shadow})
 group:Button({
     Label = "预览悬浮组件",
@@ -43,19 +43,44 @@ group:Button({
 | `Title` | 默认使用窗口标题。可调用 `watermark:SetTitle(text)` 更新 |
 | `User` | 默认显示本地玩家的显示名。可以传入固定文本或设为 `false` |
 | `FPS`、`Ping`、`Time` | 分别控制帧率、网络往返延迟和时钟，默认开启。窄屏优先保留标题和帧率 |
-| `Theme` | 默认浅色，传入 `"Dark"` 使用深色。快捷键面板和快捷按钮也支持 |
+| `Theme` | 默认浅色，传入 `"Dark"` 使用深色。快捷按钮和磨砂样式的快捷键面板也支持 |
 
 隐藏水印或销毁窗口后会断开采样连接。水印截图使用自定义名称 Studio。
 
 ## 快捷键面板
 
-拖动面板标题移动，点击右上角箭头收起。面板会跟随当前窗口的按键绑定、开关值、禁用状态和配置导入结果更新。点已绑定的一行可直接执行相同动作。带底色的键帽表示关联开关已打开、窗口已展开或刚执行了独立动作。
+![Hotkeys 面板在 Studio 中显示开关状态和数值](screenshots/Aster-Hotkeys.png)
 
-- `ShowUnbound = true` 显示未分配的键位。默认隐藏未绑定项。
-- `OnlyActive = true` 只显示当前生效的项目。
-- `MaxRows` 默认 6，可设置 1 到 20。超出部分可以滚动。
-- `Collapsed = true` 初始收起。运行时调用 `keys:SetCollapsed(false)` 展开。
-- 在单个 `Keybind` 上设置 `ShowInHotkeys = false` 可单独排除该项。按键规则见[按键绑定](keybinds.md)。
+`win:Hotkeys()` 默认使用图中的分块样式。拖动标题可以移动，拖到屏幕右半边后，图标和名称会左右换位。点标题折叠或展开，点某一行会触发它的按键操作。
+
+默认只显示已绑定且当前生效的项目。开关打开时显示开关图标，独立操作触发后短暂显示键名。行按名称显示宽度从大到小排序，列表为空时连同标题一起隐藏。未设置按键时，请先在窗口里绑定再打开对应开关。
+
+### 在方块中显示数值
+
+```luau
+local light = group:Toggle({Label = "补光", Default = true})
+local key = group:Keybind({
+    Label = "切换补光", Target = light,
+    HotkeyLabel = "补光", HotkeyValue = 100,
+})
+key:SetHotkeyValue(80)
+key:SetHotkeyValue(nil) -- 恢复开关图标
+```
+
+`HotkeyLabel` 单独设置面板里的名称，省略时跟随按键控件的标签。给 `HotkeyValue` 传入数字或短文本可以替换图标，不会改变绑定的按键。长文字会缩小以适应方块。
+
+| 面板选项 | 行为 |
+| --- | --- |
+| `Scale` | 默认 1，标题和行高 56，间距 12。用 `Scale = 0.65` 缩小整个面板。窄屏自动缩放 |
+| `Width` | 限制分块样式的最大显示宽度。默认随最长一行变化 |
+| `OnlyActive = false` | 同时保留未生效的已绑定项。关闭的开关只显示名称 |
+| `ShowKeys = true` | 方块显示绑定键名。指定了 `HotkeyValue` 时优先显示该值 |
+| `ShowUnbound = true` | 也显示未分配的项目。若同时指定 `OnlyActive = true`，则仍按生效状态筛选 |
+| `MaxRows` | 限制可见行数，超出后滚动。默认按可用高度计算 |
+| `Collapsed = true` | 初始折叠。运行时调用 `keys:SetCollapsed(false)` 展开 |
+| `Style = "Glass"` | 使用本页顶部的磨砂卡片，可搭配 `Theme = "Dark"`。默认最多显示 6 行 |
+
+在单个 `Keybind` 上设置 `ShowInHotkeys = false` 可隐藏该项。窗口显隐键默认不在活动列表中显示，可用 `ShowInHotkeys = true` 加入。详见[按键绑定](keybinds.md)。
 
 ## 快捷按钮和位置
 

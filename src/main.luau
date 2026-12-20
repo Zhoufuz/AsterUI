@@ -1,4 +1,4 @@
--- Aster UI · v1.5 · Client ModuleScript
+-- Aster UI · v1.5.1 · Client ModuleScript
 -- In Roblox Studio, require ReplicatedStorage.AsterUI from a LocalScript.
 local TweenService = game:GetService("TweenService")
 local Players = game:GetService("Players")
@@ -1653,6 +1653,12 @@ function Group:Keybind(opts)
 	c=control(self,row,opts,assign,normalize)
 	c.shortcut=input
 	c.target,c.windowToggle=opts.Target,opts.WindowToggle==true
+	c.hotkeyLabel,c.showInHotkeys,c.hotkeyValue=opts.HotkeyLabel,opts.ShowInHotkeys,opts.HotkeyValue
+	function c:SetHotkeyValue(value)
+		self.hotkeyValue=value
+		win:_queueHUD()
+		return self
+	end
 	if c.target then c.target.hasShortcut=true end
 	if opts.ShowInHotkeys~=false then table.insert(win.bindings,c) end
 	win:_queueHUD()
@@ -4221,7 +4227,7 @@ function Float:_place()
 	local y=math.clamp(math.round(space.Y*p.Y.Scale+p.Y.Offset),4,math.max(4,space.Y-size.Y-4))
 	node.Position=px(x,y)
 	if node==win.launcher then return end
-	local show=self.visible
+	local show=self.visible and not self.empty
 	if show and self.auto and win.frame.Visible and not win.mini and not self.dragging then
 		local origin=win.frame.AbsolutePosition-win.safe.AbsolutePosition
 		local dim=win.frame.AbsoluteSize
@@ -4511,13 +4517,295 @@ function Window:Watermark(opts)
 end
 Window.Watermarker=Window.Watermark
 
-function Window:Hotkeys(opts)
-	opts=opts or {}
-	if self.hotkeys then self.hotkeys:Destroy() end
-	local widget=hudCard(self,"Hotkeys",opts,function(_,space,size)
-		return px(12,math.max(12,math.min(72,space.Y-size.Y-12)))
-	end)
-	self.hotkeys=widget
+-- Bind identity stays stable across sorting, re-entry and delayed removal.
+local function hotkeyState(win,bind,opts,activeOnly)
+	local key=bind:Get()
+	if not bind.visible or not bind.Frame.Parent or (key=="None" and not opts.ShowUnbound) then return end
+	local enabled=bind.enabled and (not bind.target or bind.target.enabled)
+	local on=(bind.target and bind.target:Get()) or (bind.windowToggle and win.frame.Visible and not win.mini) or bind.flash~=nil
+	local active=enabled and on and key~="None"
+	if activeOnly and not active then return end
+	return key,enabled,active
+end
+
+local function hotkeyHome(_,space,size)
+	return px(12,math.max(12,math.min(72,space.Y-size.Y-12)))
+end
+
+-- Draw the two silhouettes without requiring an uploaded icon sheet.
+local function sunset(parent,offset,color,alpha)
+	local sun=box(parent,offset==0 and "Sunset" or "SunShadow",px(0,0),px(36,36))
+	sun.AnchorPoint=center
+	local function part(root,name,x,y,w,h,r)
+		local node=box(root,name,px(x+offset,y+offset),px(w,h),color,r)
+		node.BackgroundTransparency=alpha
+		return node
+	end
+	local horizon=box(sun,"Horizon",px(8+offset,14+offset),px(20,10))
+	horizon.ClipsDescendants=true
+	part(horizon,"Sun",-offset,-offset,20,20,10)
+	part(sun,"Base",3,27,30,3)
+	for i=-1,1 do
+		local ray=part(sun,"Ray",18+i*11,8+math.abs(i)*4,3,5)
+		ray.AnchorPoint,ray.Rotation=center,i*45
+	end
+	return sun
+end
+
+local function switchGlyph(parent)
+	local pill=box(parent,"Switch",px(0,0),full)
+	for _,offset in ipairs({2,0}) do
+		local color=offset==0 and white or black
+		local alpha=offset==0 and 0 or .35
+		local rim=box(pill,"Rim",px(15+offset,18+offset),px(26,12),nil,6)
+		stroke(rim,color,alpha,3)
+		box(pill,"Thumb",px(31+offset,20+offset),px(9,9),color,5).BackgroundTransparency=alpha
+	end
+	return pill
+end
+
+-- A CanvasGroup rasterizes text before desktop DPI scaling. Fade the original
+-- primitives instead, preserving native Poppins glyphs and soft text shadows.
+local function fadeParts(root)
+	local parts={}
+	local function add(node)
+		local field
+		if node:IsA("TextLabel") then field="TextTransparency"
+		elseif node:IsA("UIStroke") then field="Transparency"
+		elseif node:IsA("Frame") then field="BackgroundTransparency" end
+		if field and node[field]~=1 then
+			table.insert(parts,{node=node,field=field,opacity=1-node[field]})
+		end
+	end
+	add(root)
+	for _,node in ipairs(root:GetDescendants()) do add(node) end
+	local previous
+	return function(alpha)
+		if alpha==previous then return end
+		previous=alpha
+		for _,part in ipairs(parts) do part.node[part.field]=1-part.opacity*alpha end
+	end
+end
+
+local function zenBinds(win,opts)
+	local panel=box(win.safe,"Hotkeys",px(0,0),px(100,56))
+	panel.ZIndex=4
+	local widget=floatAt(win,panel,opts,hotkeyHome)
+	-- Work in reference pixels to keep spacing and corner radii independent
+	-- of Roblox's text line height. Only the inner content is scaled.
+	local surface=box(panel,"Surface",px(0,0),px(1,1))
+	local zoom=new("UIScale",surface,{Scale=1})
+	local h,gap,radius,pad=56,12,18,20
+	local iconWidth,textSize,indent=36,45,48
+	local scale=1
+	local face=Font.fromId(11702779409,Enum.FontWeight.Regular)
+	local titleFace=Font.fromId(11702779409,Enum.FontWeight.Medium)
+	local function lettering(parent,name,font,align)
+		local shade=text(parent,"Shadow","",px(2,2),full,textSize,black,regular,align)
+		shade.TextTransparency=.35
+		local label=text(parent,name,"",px(0,0),full,textSize,white,regular,align)
+		shade.FontFace,label.FontFace=font,font
+		return label,shade
+	end
+	local measure=text(panel,"Measure","",px(0,0),px(1,h),textSize,white)
+	measure.Visible=false
+	measure.TextTruncate=Enum.TextTruncate.None
+	local function widthOf(value,font)
+		measure.FontFace,measure.Text=font,value
+		-- Small tracking correction for the Roblox Poppins face.
+		return math.ceil(measure.TextBounds.X*.9927)
+	end
+	local handle=button(surface,"Handle",px(0,0),u(1,0,0,h))
+	local head=box(handle,"Header",px(0,0),full,black,radius)
+	head.BackgroundTransparency=1-190/255
+	local sunShadow=sunset(head,2,black,.35)
+	local sun=sunset(head,0,white,0)
+	local caption=box(head,"Caption",px(0,0),u(1,-2*pad-indent,1,0))
+	local title,shadow=lettering(caption,"Title",titleFace)
+	title.Text=opts.Title or "Hotkeys"
+	widget.caption=title
+	local fadeHead=fadeParts(head)
+	local list=scroll(surface,"Bindings")
+	list.ScrollBarThickness=2
+	list.ScrollBarImageColor3=white
+	local maxRows=math.max(1,math.floor(opts.MaxRows or math.huge))
+	local activeOnly=opts.OnlyActive
+	if activeOnly==nil then activeOnly=not opts.ShowUnbound end
+	local rows,ordered={},{}
+	local right
+	local function makeRow(bind,index)
+		local b=button(list,"Key"..index,px(0,0),px(1,h))
+		local group=box(b,"Content",px(0,0),full)
+		local tile=box(group,"Keycap",px(0,0),px(h,h),black,radius)
+		local pill=switchGlyph(tile)
+		local slot=box(tile,"Key",px(9,0),u(1,-20,1,0))
+		local key,shade=lettering(slot,"Value",face,Enum.TextXAlignment.Center)
+		for _,v in ipairs({key,shade}) do
+			v.TextScaled=true
+			new("UITextSizeConstraint",v,{MinTextSize=3,MaxTextSize=textSize})
+		end
+		local name=box(group,"NameBox",px(0,0),full,black,radius)
+		tile.BackgroundTransparency,name.BackgroundTransparency=1-90/255,1-90/255
+		local inset=box(name,"Inset",px(pad,-3),u(1,-pad,1,0))
+		local label,labelShadow=lettering(inset,"Title",face)
+		local row={index=index,node=b,fade=fadeParts(group),name=name,tile=tile,pill=pill,slot=slot,
+			label=label,labelShadow=labelShadow,key=key,shade=shade,alpha=0,dx=80}
+		b.Activated:Connect(function()
+			if b.Interactable and bind:Get()~="None" then bind:Trigger() end
+		end)
+		rows[bind]=row
+		return row
+	end
+	local function align(row)
+		local tile=row.tile
+		local offset=tile.Visible and h+gap or 0
+		local edge=right and 1 or 0
+		tile.Position=u(edge,-edge*h,0,0)
+		row.name.Position=u(edge,right and (-row.width) or offset,0,0)
+		row.name.Size=px(row.width-offset,h)
+		row.node.AnchorPoint=Vector2.new(edge,0)
+		row.node.Position=u(edge,right and row.dx or -row.dx,0,row.y)
+	end
+	widget.onDisplay=function()
+		local side=panel.Position.X.Offset>win.safe.AbsoluteSize.X/2
+		if right==side then return end
+		right=side
+		local centerX=pad+iconWidth/2
+		sun.Position=u(right and 1 or 0,right and -centerX or centerX,.5,-4)
+		sunShadow.Position=sun.Position
+		caption.Position=px(right and pad+1 or pad+indent-1,0)
+		local a=right and Enum.TextXAlignment.Right or Enum.TextXAlignment.Left
+		title.TextXAlignment,shadow.TextXAlignment=a,a
+		for _,row in pairs(rows) do align(row) end
+	end
+	-- Animate only while the set of bindings or their measured sizes are changing.
+	local width,targetWidth,startWidth,startTime=0,0,0,0
+	local opacity,fadeFrom,fadeAt,fadeTo=0,0,0,0
+	local height=0
+	local function progress(now,start,duration)
+		return win.speed==0 and 1 or math.clamp((now-start)/duration,0,1)
+	end
+	local function step()
+		local now=os.clock()
+		local w=progress(now,startTime,.2)
+		width=startWidth+(targetWidth-startWidth)*math.sin(w*math.pi/2)
+		local moving=w<1
+		for bind,row in pairs(rows) do
+			local t=progress(now,row.start,.2)
+			local y=progress(now,row.shift,.15)
+			local ease=1-(1-t)^3
+			row.y=row.fromY+(row.toY-row.fromY)*math.sin(y*math.pi/2)
+			if row.removing then
+				row.alpha=row.fromAlpha*(1-ease)
+				row.dx=row.fromX+(160-row.fromX)*t^3
+			else
+				row.alpha=row.fromAlpha+(1-row.fromAlpha)*ease
+				row.dx=row.fromX*(1-ease)
+			end
+			if row.removing and t==1 then
+				rows[bind]=nil
+				row.node:Destroy()
+			else
+				row.node.Position=u(right and 1 or 0,right and row.dx or -row.dx,0,row.y)
+				row.fade(row.alpha)
+				moving=moving or t<1 or y<1
+			end
+		end
+		local visible=next(rows) and 1 or 0
+		if fadeTo~=visible then fadeFrom,fadeAt,fadeTo=opacity,now,visible end
+		local f=progress(now,fadeAt,.2)
+		opacity=fadeFrom+(visible-fadeFrom)*(visible==1 and 1-(1-f)^3 or f^3)
+		fadeHead(opacity)
+		widget.empty=visible==0 and f==1
+		surface.Size=px(math.round(width),height)
+		panel.Size=px(math.round(width*scale),math.round(height*scale))
+		widget:_place()
+		if not moving and f==1 then
+			if widget.tick then widget.tick:Disconnect() widget.tick=nil end
+		elseif not widget.tick then
+			widget.tick=game:GetService("RunService").PreRender:Connect(step)
+		end
+	end
+	local function transition(row,now,removing)
+		row.removing,row.start=removing,now
+		row.fromAlpha,row.fromX=row.alpha,row.dx
+	end
+	widget.draw=function()
+		local now=os.clock()
+		local space=win.safe.AbsoluteSize
+		scale=math.min(math.clamp(opts.Scale or 1,.3,3),math.max(.3,(space.X-16)/384))
+		zoom.Scale=scale
+		local cap=math.max(120,math.floor((math.min(space.X-16,opts.Width or math.huge))/scale))
+		shadow.Text=UI.Escape(plain(title.Text))
+		local widest=math.min(cap,2*pad+indent+widthOf(title.Text,titleFace))
+		table.clear(ordered)
+		for index,bind in ipairs(win.bindings) do
+			local key,enabled,active=hotkeyState(win,bind,opts,activeOnly)
+			local row=rows[bind]
+			if not key or (activeOnly and bind.windowToggle and not bind.showInHotkeys) then
+				if row and not row.removing then
+					row.node.Interactable=false
+					transition(row,now,true)
+				end
+				continue
+			end
+			row=row or makeRow(bind,index)
+			if row.removing or not row.start then transition(row,now,false) end
+			local name=bind.hotkeyLabel or bind.Frame.Label.Text
+			row.label.Text,row.labelShadow.Text=name,UI.Escape(plain(name))
+			row.nameWidth=widthOf(name,face)
+			local toggle=bind.target~=nil or bind.windowToggle
+			local showKey=bind.hotkeyValue~=nil or opts.ShowKeys or not toggle
+			row.node.Interactable=enabled and key~="None"
+			row.tile.Visible=row.node.Interactable and (active or showKey)
+			row.pill.Visible,row.slot.Visible=not showKey,showKey
+			local value=bind.hotkeyValue~=nil and tostring(bind.hotkeyValue) or key
+			row.key.Text,row.shade.Text=value,UI.Escape(plain(value))
+			local extra=row.tile.Visible and h+gap or 0
+			row.width=math.min(cap,row.nameWidth+2*pad+extra)
+			row.node.Size=px(row.width,h)
+			widest=math.max(widest,row.width)
+			table.insert(ordered,row)
+		end
+		table.sort(ordered,function(a,b)
+			if a.nameWidth==b.nameWidth then return a.index<b.index end
+			return a.nameWidth>b.nameWidth
+		end)
+		local reserve=UserInputService.TouchEnabled and 148 or 8
+		local limit=math.min(maxRows,math.max(1,math.floor(((space.Y-reserve)/scale-h)/(h+gap))))
+		local count=#ordered
+		for i,row in ipairs(ordered) do
+			local y=(i-1)*(h+gap)
+			if row.toY~=y then
+				row.y=row.y or y
+				row.fromY,row.toY,row.shift=row.y,y,now
+			end
+			align(row)
+		end
+		list.Position=px(0,h+gap)
+		list.Visible=not widget.collapsed
+		list.ClipsDescendants=count>limit
+		list.ScrollingEnabled=count>limit
+		list.Size=u(1,0,0,math.min(limit,count)*(h+gap))
+		list.CanvasSize=px(0,count*(h+gap))
+		height=h+(widget.collapsed and 0 or math.min(count,limit)*(h+gap))
+		if widest~=targetWidth then
+			startWidth,targetWidth,startTime=width==0 and widest or width,widest,now
+		end
+		step()
+	end
+	function widget:SetCollapsed(value)
+		self.collapsed=value==true
+		win:_refreshHUD()
+		return self
+	end
+	widget.collapsed=opts.Collapsed==true
+	widget:_drag(handle,function() widget:SetCollapsed(not widget.collapsed) end)
+	return widget
+end
+
+local function glassBinds(self,opts)
+	local widget=hudCard(self,"Hotkeys",opts,hotkeyHome)
 	local panel=widget.Frame
 	local handle=box(panel,"Handle",px(0,0),u(1,-39,0,42))
 	local _,tint=icon(handle,"key",px(22,21),18,widget.muted)
@@ -4564,22 +4852,19 @@ function Window:Hotkeys(opts)
 		count.BackgroundColor3=widget.base
 		local n=0
 		for _,bind in ipairs(self.bindings) do
-			local key=bind:Get()
-			local on=(bind.target and bind.target:Get()) or (bind.windowToggle and self.frame.Visible and not self.mini) or bind.flash~=nil
-			local enabled=bind.enabled and (not bind.target or bind.target.enabled)
-			if not bind.visible or not bind.Frame.Parent or (key=="None" and not opts.ShowUnbound)
-				or (opts.OnlyActive and not (on and enabled)) then continue end
+			local key,enabled,active=hotkeyState(self,bind,opts,opts.OnlyActive)
+			if not key then continue end
 			n+=1
 			local item=rows[n] or makeRow(n)
 			rows[n]=item
-			item.bind,item.active=bind,on and enabled and key~="None"
+			item.bind,item.active=bind,active
 			local b=item.node
 			b.Visible,b.Interactable=true,enabled and key~="None"
 			local width=math.clamp(16+#key*7,30,112)
 			item.cap.Size=px(width,23)
 			item.cap.Text=key
 			item.label.Size=u(1,-width-40,1,0)
-			item.label.Text=bind.Frame.Label.Text
+			item.label.Text=bind.hotkeyLabel or bind.Frame.Label.Text
 			item.label.TextTransparency=b.Interactable and 0 or .38
 			item.cap.TextColor3=widget.ink
 			item.cap.BackgroundColor3=widget.base
@@ -4611,11 +4896,20 @@ function Window:Hotkeys(opts)
 	end
 	fold.Activated:Connect(function() widget:SetCollapsed(not widget.collapsed) end)
 	widget:_drag(handle)
+	return widget
+end
+
+function Window:Hotkeys(opts)
+	opts=opts or {}
+	if self.hotkeys then self.hotkeys:Destroy() end
+	local glassStyle=opts.Style=="Glass" or (opts.Style==nil and opts.Theme=="Light")
+	local widget=glassStyle and glassBinds(self,opts) or zenBinds(self,opts)
+	self.hotkeys=widget
 	self:_refreshHUD()
 	return widget
 end
 Window.HotKeys=Window.Hotkeys
 
-UI.Version="1.5.0"
+UI.Version="1.5.1"
 UI.Icon=icon
 return UI
