@@ -1,6 +1,6 @@
 # Aster UI 1.3 使用手册
 
-[返回项目首页](../README.md) · [库源码](../src/main.luau) · [快速示例](../examples/Quickstart.client.luau)
+[项目首页](../README.md) · [界面图集](gallery.md) · [库源码](../src/main.luau) · [快速示例](../examples/Quickstart.client.luau)
 
 打开 [AsterDemo.rbxl](../examples/AsterDemo.rbxl)，在 Studio 点击 Play，默认进入第 1 页“外观”。第 6 页可试用多选下拉框与搜索，第 7 页可编辑通知，第 8 页可微调 RGB，第 9 页可拖动区间滑块。第 3 页演示按键，第 4 页演示弹窗，第 5 页演示分体按钮和嵌套菜单。点击标题栏里的数字打开全部 12 个标签。
 
