@@ -1,20 +1,20 @@
 # 界面图集
 
-以下画面在 Roblox Studio 中拍摄。山湖背景和预设名称用于展示。手机截图来自 iPhone 17 Pro 模拟器。
+以下画面在 Roblox Studio 中拍摄。窗口布局使用桌面和 iPhone 13 模拟器，背景和预设名称用于展示。
 
 ## 窗口布局
 
-窄屏时两组控件自动上下排列。宽度足够时，两组并排显示。[了解窗口参数](window.md)
+当前标签使用主题色。窄屏时两组控件上下排列，宽度足够时并排显示。[了解手机布局](compact.md)
 
 {% tabs %}
 {% tab title="桌面" %}
-![桌面双列外观设置](screenshots/Aster.png)
+![桌面双列外观设置](screenshots/Aster-Desktop.jpg)
 {% endtab %}
 {% tab title="手机竖屏" %}
-![手机竖屏中的纵向分组和独立标签栏](screenshots/Aster-Mobile.png)
+![手机竖屏中的纵向分组和独立标签栏](screenshots/Aster-Phone-Portrait.jpg)
 {% endtab %}
 {% tab title="手机横屏" %}
-![手机横屏下并排显示两组设置](screenshots/Aster-Landscape.png)
+![手机横屏下并排显示两组设置](screenshots/Aster-Phone-Landscape.jpg)
 {% endtab %}
 {% endtabs %}
 

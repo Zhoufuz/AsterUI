@@ -6,7 +6,7 @@
 | --- | --- |
 | `win:Tab(title)` | 返回页面。使用 `page:Select()`、`win:SelectTab(12)`、`win:ShowTabs()`。 |
 | [`win:Watermark`、`win:Hotkeys`、`win:QuickButton`](hud.md) | 可拖动的水印、快捷键面板和快捷按钮。支持富文本、独立显隐和位置调整。 |
-| `page:Group(title, icon, opts)` | 桌面双列，竖屏单列。支持 `Collapsible`、`Collapsed`、`group:Collapse(bool)`。 |
+| `page:Group(title, icon, opts)` | 宽屏双列，窄屏纵向排列。短开关可并排，详见[紧凑布局](compact.md)。支持 `Collapsible`、`Collapsed`、`group:Collapse(bool)`。 |
 | `page:Custom(height)` | 返回可放置自定义内容的 Frame。 |
 | `page:Actions(list)` | 页脚左右两个操作，右侧按钮设置 `Primary=true`。 |
 | [`Tags`、`ListBox`](compact.md) | 自由输入标签、常驻单选或多选列表。支持数量限制、筛选和配置保存。 |

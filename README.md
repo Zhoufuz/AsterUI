@@ -1,4 +1,4 @@
-[![Aster UI · Roblox 磨砂窗口预览](docs/screenshots/Aster-Cover.png)](https://golt.gitbook.io/aster-ui/)
+[![Aster UI · 外观设置与快捷操作](docs/screenshots/Aster-Desktop.jpg)](https://golt.gitbook.io/aster-ui/)
 
 <p align="center">
   <strong>Aster UI</strong> 是一个单文件 Roblox 界面库，磨砂窗口可自动适配桌面和手机。
@@ -8,9 +8,17 @@
   <a href="https://golt.gitbook.io/aster-ui/"><strong>GitBook 文档</strong></a> · <a href="#快速接入">快速接入</a> · <a href="https://golt.gitbook.io/aster-ui/gallery">图集</a> · <a href="src/main.luau">源码</a>
 </p>
 
+## 手机布局
+
+**1.6.0** 用主题色标出当前标签，放大分组标题，减淡辅助文字。手机默认使用紧凑布局。竖屏下相邻的短开关可以并排，横屏下两列会用足屏幕宽度。
+
+[![横屏下窗口设置和快捷操作同屏显示](docs/screenshots/Aster-Phone-Landscape.jpg)](docs/compact.md)
+
+同一页 17 项设置，在 Studio 的 iPhone 13 模拟器中，[竖屏](docs/screenshots/Aster-Phone-Portrait.jpg)首屏能完整看到 13 项，横屏能看到 12 项。需要更大的点按区域时，创建窗口时传入 `Density = "Comfortable"`。[查看布局规则](docs/compact.md)
+
 ## 控件预览
 
-**1.5.3** 的 [Hotkeys 面板](docs/hud.md#快捷键面板) 会为长键名留出一列。滚动时，如果上方的项目被关闭，当前查看的行仍留在原位。给悬浮组件设置 `LayoutFlag`，即可随配置[保存横屏和竖屏布局](docs/hud.md#保存布局)。
+[Hotkeys 面板](docs/hud.md#快捷键面板) 会为长键名留出一列。滚动时，如果上方的项目被关闭，当前查看的行仍留在原位。给悬浮组件设置 `LayoutFlag`，即可随配置[保存横屏和竖屏布局](docs/hud.md#保存布局)。
 
 [![Hotkeys 默认样式](docs/screenshots/Aster-Hotkeys.png)](docs/hud.md#快捷键面板) [![12 项快捷键中显示前五项](docs/screenshots/Aster-Hotkeys-List.png)](docs/hud.md#运行时调整)
 
@@ -20,7 +28,7 @@
 
 [![紧凑布局中，长分组的末尾四个控件自动排到短列下方](docs/screenshots/Aster-Density.jpg)](docs/compact.md)
 
-**1.4** 支持滑动切页和双列自动排版。短列优先接收后续分组，长分组还可以拆出完整的控件续排。查看[布局设置和六个新控件](docs/compact.md)。
+双列排版会把后续分组放入较短的一列。两列相差较大时，长分组可以拆出完整的控件续排。[了解双列布局](docs/compact.md)
 
 [![调色盘可输入 HEX 和 RGB，多选菜单支持搜索，三条通知各自计时](docs/screenshots/Aster-Components.png)](https://golt.gitbook.io/aster-ui/gallery)
 

@@ -4,9 +4,9 @@ description: 适用于 Roblox 客户端的单文件 Luau 界面库。
 
 # Aster UI
 
-![Aster UI 的桌面窗口，左右两组控件分别调整窗口样式和背景效果](screenshots/Aster-Cover.png)
+![Aster UI 的桌面窗口，左侧调整外观，右侧管理快捷操作](screenshots/Aster-Desktop.jpg)
 
-用一个 Luau 模块创建可拖动的磨砂窗口。宽屏下分组并排显示，窄屏上自动切换为单列。窗口、按键、通知和配置都在客户端运行。
+用一个 Luau 模块创建可拖动的磨砂窗口。宽屏下分组并排显示，窄屏下分组纵向排列，短开关可以两两并排。窗口、按键、通知和配置都在客户端运行。
 
 ## 从这里开始
 

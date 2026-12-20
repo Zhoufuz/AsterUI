@@ -1,4 +1,4 @@
--- Aster UI · v1.5.3 · Client ModuleScript
+-- Aster UI · v1.6.0 · Client ModuleScript
 -- In Roblox Studio, require ReplicatedStorage.AsterUI from a LocalScript.
 local TweenService = game:GetService("TweenService")
 local Players = game:GetService("Players")
@@ -14,6 +14,8 @@ local glass,line,trackColor = hex("F1F8F8"),hex("B2C0C2"),hex("D1DDDD")
 local defaultAccent=hex("467B76")
 local white, black = rgb(255,255,255), rgb(0,0,0)
 local regular, medium, bold = Enum.Font.BuilderSans, Enum.Font.BuilderSansMedium, Enum.Font.BuilderSansBold
+local typeSize={brand=30,heading=24,tab=19,label=18,value=16,detail=15}
+local labelColor=ink:Lerp(muted,.42)
 
 -- Only normalize the color function inside a correctly assigned font attribute.
 local function rich(s)
@@ -36,6 +38,12 @@ function UI.Escape(value)
 end
 UI.PlainText=plain
 UI.NormalizeRichText=rich
+
+local function captionWidth(s,size)
+	s=tostring(s or "")
+	if s:find("<font[^>]-size%s*=") or s:find("<br%s*/>") then return math.huge end
+	return game:GetService("TextService"):GetTextSize(plain(s),size,bold,Vector2.new(4096,64)).X
+end
 
 local function new(class, parent, props)
 	local o = Instance.new(class)
@@ -514,8 +522,7 @@ function Window:_revealCurrent(duration)
 	if self.mini or not self.current then return end
 	local t=duration or 0
 	self.thumb.Visible=true
-	self.thumb.Size=self.current.nav.Size
-	move(self.thumb,t,{Position=self.current.nav.Position})
+	move(self.thumb,t,{Position=self.current.nav.Position,Size=self.current.nav.Size})
 	local width=self.nav.AbsoluteWindowSize.X
 	if width<1 then return end
 	local slot=self.tabWidth*self.scale.Scale
@@ -585,30 +592,40 @@ function Window:_layoutTabs(w,pad,bar)
 	end
 	local count=math.max(1,#self.pages)
 	local stacked=self.stacked
-	local available=stacked and w-pad*2 or math.min(w-304,436)
-	local overflow=count>math.floor(available/86)
-	local total=overflow and available or (stacked and available or math.min(available,math.max(312,count*86)))
-	local x=0
-	local y=stacked and 77 or bar/2
+	local available=stacked and w-pad*2 or math.min(w-304,508)
+	-- Reserve room for navigation only if the actual captions need it.
+	local slot,required=62,8
+	for _,page in ipairs(self.pages) do
+		slot=math.max(slot,page.slot)
+		required+=page.slot
+	end
+	local overflow=required>available
+	local total=(stacked or overflow) and available or math.min(available,math.max(288,count*math.max(86,slot)+8))
+	if not stacked then self.brand.Size=u(0,(w-total)/2-68,1,0) end
+	local y=stacked and bar+22 or bar/2
 	local width=total-(overflow and 128 or 0)
-	local visible=overflow and math.max(1,math.floor((width-8)/68)) or count
+	local visible=overflow and math.max(1,math.floor((width-8)/slot)) or count
 	local tabW=(width-8)/visible
 	self.visibleCount,self.tabWidth=visible,tabW
 	self.nav.Visible=not self.mini
 	self.nav.Size=px(width,44)
-	self.nav.Position=u(.5,x-(overflow and 24 or 0),0,y)
+	self.nav.Position=u(.5,overflow and -24 or 0,0,y)
 	self.nav.CanvasSize=px(tabW*count+8,0)
 	self.nav.ScrollingEnabled=overflow
-	self.prevTab.Position=u(.5,x-total/2+18,0,y)
-	self.nextTab.Position=u(.5,x+total/2-66,0,y)
-	self.allTabs.Position=u(.5,x+total/2-22,0,y)
+	self.prevTab.Position=u(.5,18-total/2,0,y)
+	self.nextTab.Position=u(.5,total/2-66,0,y)
+	self.allTabs.Position=u(.5,total/2-22,0,y)
 	for _,b in ipairs({self.prevTab,self.nextTab,self.allTabs}) do
 		b.Visible=overflow and not self.mini
 	end
 	self.allTabs.Count.Text=tostring(#self.pages)
-	for i,page in ipairs(self.pages) do
-		page.nav.Size=px(tabW,36)
-		page.nav.Position=px((i-1)*tabW+4,4)
+	-- Share spare space between mixed-length titles instead of hiding short tabs.
+	local x=4
+	for _,page in ipairs(self.pages) do
+		local size=not overflow and slot>tabW and page.slot+(width-required)/count or tabW
+		page.nav.Size=px(size,36)
+		page.nav.Position=px(x,4)
+		x+=size
 	end
 	self:_revealCurrent()
 end
@@ -619,16 +636,30 @@ function Window:_layout(animate)
 	self:_dismissPopup()
 	self:_settlePages()
 	local t=animate and self.speed*1.4 or 0
-	local stacked=size.X<620
-	local s=math.clamp(math.min(size.X/800,size.Y/496),.78,1.16)
-	if size.Y<366 then s=math.clamp((size.Y-18)/416,.72,.81) end
-	if stacked then s=math.clamp(math.min((size.X-22)/374,(size.Y-24)/756),.81,1.06) end
-	local w=math.min(stacked and 410 or 740,math.floor((size.X-24)/s))
-	local h=math.min(stacked and 754 or 432,math.floor((size.Y-18)/s))
+	local stacked=size.X<620 and (size.X<540 or size.Y>=size.X)
+	local short=not stacked and size.Y<=440
+	local s=math.clamp(math.min(size.X/864,size.Y/552),.8,1.16)
+	local maxW,maxH,edge=808,580,24
+	if stacked then
+		s=math.clamp(math.min((size.X-16)/400,(size.Y-16)/780),.81,1.12)
+		maxW,maxH,edge=436,816,16
+	elseif short then
+		-- A short viewport still has space for two full columns.
+		s=math.min((size.X-18)/700,math.clamp((size.Y-12)/404,.77,1.04))
+		maxW,maxH,edge=896,430,12
+	end
+	local w=math.min(maxW,math.floor((size.X-edge)/s))
+	local h=math.min(maxH,math.floor((size.Y-edge)/s))
 	local narrow=h<430 and not stacked
-	local pad=stacked and 13 or (self.compact and 14 or 22)
-	local head=stacked and 112 or (self.compact and 60 or (narrow and 62 or 80))
-	local bar=stacked and 57 or head
+	local pad,head,bar
+	if stacked then
+		pad,head,bar=13,112,55
+		if self.compact then pad,head,bar=10,98,47 end
+	else
+		pad,head=22,narrow and 62 or 80
+		if self.compact then pad,head=short and 10 or 14,short and 54 or 62 end
+		bar=head
+	end
 	if self.mini then w=math.min(w,290) h=54 bar=54 end
 	self.stacked,self.width,self.narrow=stacked,w,narrow
 	move(self.scale,0,{Scale=s})
@@ -646,7 +677,7 @@ function Window:_layout(animate)
 	end
 	self.title.Size=u(1,0,0,bar)
 	self.searchButton.Visible=not self.mini
-	self.brand.Size=u(0,self.stacked and 116 or 84,1,0)
+	if self.mini or stacked then self.brand.Size=u(0,w-(self.mini and 164 or 206),1,0) end
 	self.logo.Position=u(0,36,.5,0)
 	self:_layoutTabs(w,pad,bar)
 	for _,layer in ipairs(self.layers) do layer:_layout() end
@@ -714,10 +745,10 @@ function UI.new(config)
 	self.backGui=new("ScreenGui",nil,{Name=self.gui.Name.."Backdrop",ResetOnSpawn=false,DisplayOrder=order-1,
 		ScreenInsets=Enum.ScreenInsets.None,ZIndexBehavior=Enum.ZIndexBehavior.Sibling})
 	self.transitionTime=config.TransitionTime or .28
-	self.compact=config.Density=="Compact" or (config.Density==nil and not game:GetService("UserInputService").TouchEnabled)
+	self.compact=config.Density==nil or config.Density=="Compact"
 	self.balance=config.Balance~=false
-	self.headerHeight=self.compact and 44 or 60
-	self.rowHeight=self.compact and 50 or 62
+	self.headerHeight=self.compact and 46 or 60
+	self.rowHeight=self.compact and 48 or 62
 	self.mini=false
 	self.bindings,self.floats={},{}
 	self:SetMotion(config.Motion~=false)
@@ -779,7 +810,7 @@ function UI.new(config)
 	self.detector.DragContinue:Connect(function(at) if start then self:_position(origin+at-start) end end)
 	local logo,paintLogo=mark(self.title,u(0,36,.5,0),28)
 	self.logo=logo
-	self.brand=text(self.title,"Brand",config.Title or "Aster",px(63,0),u(0,110,1,0),25,ink,bold)
+	self.brand=text(self.title,"Brand",config.Title or "Aster",px(60,0),u(0,110,1,0),typeSize.brand,ink,bold)
 	self.nav=scroll(win,"Tabs")
 	self.nav.AnchorPoint=center
 	self.nav.BackgroundColor3,self.nav.BackgroundTransparency=hex("819A9D"),.83
@@ -788,8 +819,8 @@ function UI.new(config)
 	self.nav.ScrollBarImageTransparency=1
 	corner(self.nav,15)
 	self.thumb=box(self.nav,"Selection",px(4,4),px(0,36),white,12)
-	self.thumb.Visible,self.thumb.BackgroundTransparency=false,.04
-	stroke(self.thumb,white,.15)
+	self.thumb.Visible=false
+	self:_bind(function(c) self.thumb.BackgroundColor3=c end)
 	self.deck=box(win,"Pages",px(0,0),full)
 	self.deck.ClipsDescendants=true
 	local function navigationButton(name,id,width,callback)
@@ -814,7 +845,7 @@ function UI.new(config)
 	self.nav:GetPropertyChangedSignal("AbsoluteCanvasSize"):Connect(reveal)
 	self.nav:GetPropertyChangedSignal("AbsoluteWindowSize"):Connect(reveal)
 	local function windowButton(id,symbol,x,callback)
-		local b=button(self.title,id,u(1,x,.5,0),px(33,33),white,20)
+		local b=button(self.title,id,u(1,x,.5,0),px(36,36),white,20)
 		b.AnchorPoint,b.BackgroundTransparency=center,.52
 		icon(b,symbol,pct(.5,.5),17,muted)
 		hover(b,.08)
@@ -850,11 +881,12 @@ function Window:Tab(title)
 	page.nav=button(self.nav,"Tab"..(#self.pages+1),px(0,0),px(100,36),white,12)
 	local b=page.nav
 	b.BackgroundTransparency=1
-	local lbl=text(b,"Label",title,px(0,0),full,18,muted,medium,Enum.TextXAlignment.Center)
+	local lbl=text(b,"Label",title,px(0,0),full,typeSize.tab,muted,medium,Enum.TextXAlignment.Center)
+	page.slot=math.clamp(captionWidth(title,typeSize.tab)+20,62,118)
 	local over=false
 	local function paint()
 		local selected=self.current==page
-		move(lbl,self.speed,{TextColor3=selected and self.accent:Lerp(ink,.25) or muted})
+		move(lbl,self.speed,{TextColor3=selected and readable(self.accent) or muted})
 		lbl.Font=selected and bold or medium
 		move(b,self.speed,{BackgroundTransparency=not selected and over and .65 or 1})
 	end
@@ -933,7 +965,7 @@ local function continuation(item,parent)
 		stroke(card,white,.12,1.2)
 		local _,tint=icon(card,"stack",px(28,18),16,muted)
 		item.owner.window:_bind(tint)
-		text(card,"Heading","",px(46,0),u(1,-62,0,36),16,muted,bold)
+		text(card,"Heading","",px(46,0),u(1,-62,0,36),19,ink,bold)
 		item.more=card
 	end
 	item.more.Heading.Text=item.frame.Heading.Text.." · 续"
@@ -966,6 +998,8 @@ local function placeGroup(item,body,x,y,w,split,otherX,otherY,grid)
 	local more=split and continuation(item,body)
 	if item.more then item.more.Visible=split~=nil end
 	local ratio=group.fold and group.fold.Value or 1
+	local switches=group.window.stacked and group.switchWidths
+	local previous
 	for i,r in ipairs(group.rows) do
 		local second=split and i>=split
 		local parent=second and more or item.frame
@@ -974,7 +1008,13 @@ local function placeGroup(item,body,x,y,w,split,otherX,otherY,grid)
 		local h=r.Size.Y.Offset
 		local across=grid and not r:GetAttribute("SectionBreak")
 		local ax,ay=0,left
-		if second then
+		local fits=switches and switches[r] and switches[r]+100<=w/2
+		if fits and previous then
+			-- Both switches retain a full-height independent touch target.
+			previous.Size=u(.5,0,0,h)
+			ax,ay,across=w/2,left-h,true
+			previous=nil
+		elseif second then
 			ay=tail
 			tail+=h
 		elseif across then
@@ -982,6 +1022,7 @@ local function placeGroup(item,body,x,y,w,split,otherX,otherY,grid)
 		else
 			ay=math.max(left,right)
 			left,right=ay+h,ay+h
+			previous=fits and r or nil
 		end
 		r.Position=px(ax,ay)
 		r.Size=u(across and .5 or 1,0,0,h)
@@ -996,6 +1037,15 @@ local function placeGroup(item,body,x,y,w,split,otherX,otherY,grid)
 		return height,otherHeight
 	end
 	return height,0
+end
+
+-- Resolve width-dependent heights before choosing a column or splitting a group.
+local function fitRows(item,width)
+	local group=item.owner
+	if not group or not group.fitters or group.fittedWidth==width then return end
+	group.fittedWidth=width
+	for _,fit in pairs(group.fitters) do fit(width) end
+	group:_measure()
 end
 
 function Page:_arrange(width)
@@ -1019,11 +1069,13 @@ function Page:_arrange(width)
 		end
 		if stop==i+1 then
 			local grid=not win.stacked and not first.full and win.balance and first.balance and (first.visibleCount or 0)>=4
+			fitRows(first,grid and self.width/2 or self.width)
 			y+=placeGroup(first,self.body,3,y,self.width,nil,nil,nil,grid)+gap
 		else
 			local bottom,last={y,y},{}
 			for j=i,stop-1 do
 				local item=items[j]
+				fitRows(item,w)
 				local col=bottom[1]<=bottom[2] and 1 or 2
 				item.col,item.top=col,bottom[col]
 				bottom[col]+=item.height+gap
@@ -1070,9 +1122,14 @@ function Page:Group(title,symbol,opts)
 	area.BackgroundColor3,area.BackgroundTransparency=white,.23
 	corner(area,17)
 	stroke(area,white,.12,1.2)
-	local _,tint=icon(area,symbol or "window",px(29,head/2+1),self.window.compact and 18 or 21,muted)
-	text(area,"Heading",title,px(48,0),u(1,opts and opts.Collapsible and -100 or -60,0,head+2),self.window.compact and 18 or 21,ink,bold)
-	self.window:_bind(tint)
+	local plate=box(area,"IconPlate",px(29,head/2+1),px(30,30),white,10)
+	plate.AnchorPoint=center
+	local _,tint=icon(plate,symbol or "window",pct(.5,.5),19,muted)
+	text(area,"Heading",title,px(53,0),u(1,opts and opts.Collapsible and -102 or -66,0,head+2),typeSize.heading,ink,bold)
+	self.window:_bind(function(c)
+		plate.BackgroundColor3=c:Lerp(white,.84)
+		tint(c:Lerp(ink,.32))
+	end)
 	local g=setmetatable({page=self,window=self.window,item=item,frame=area,count=0,rows={}},Group)
 	item.owner=g
 	g.searchable=not opts or opts.Searchable~=false
@@ -1087,7 +1144,7 @@ function Page:Group(title,symbol,opts)
 	return g
 end
 
-function Group:_flow()
+function Group:_measure()
 	local top=self.window.headerHeight
 	local y,count=top,0
 	local ratio=self.fold and self.fold.Value or (self.collapsed and 0 or 1)
@@ -1099,6 +1156,17 @@ function Group:_flow()
 	self.item.expanded=y+6
 	self.item.visibleCount=count
 	self.item.height=top+6+math.round((y-top)*ratio)
+end
+
+function Group:_refit(row)
+	if self.fitters and self.fitters[row] then
+		self.fittedWidth=nil
+		self.page:_arrange()
+	end
+end
+
+function Group:_flow()
+	self:_measure()
 	self.page:_arrange()
 end
 
@@ -1127,8 +1195,8 @@ function Group:_row(opts,height)
 	self.item.height+=h
 	self.count+=1
 	local r=box(self.frame,opts.Id or ("Row"..self.count),px(0,y),u(1,0,0,h))
-	box(r,"Divider",px(20,0),u(1,-40,0,1),line).BackgroundTransparency=.59
-	local label=text(r,"Label",opts.Label,px(20,0),u(.5,-20,1,0),self.window.compact and 16 or 18,muted,medium)
+	box(r,"Divider",px(20,0),u(1,-40,0,1),line).BackgroundTransparency=.74
+	local label=text(r,"Label",opts.Label,px(20,0),u(.5,-20,1,0),typeSize.label,labelColor,medium)
 	if opts.Searchable==false then r:SetAttribute("Searchable",false) end
 	local words=type(opts.Keywords)=="table" and table.concat(opts.Keywords," ") or opts.Keywords or ""
 	r:SetAttribute("SearchTerms",(opts.Flag or "").." "..words)
@@ -1139,7 +1207,7 @@ end
 
 function Group:Value(opts)
 	local row=self:_row(opts)
-	return text(row,"Value",opts.Text or "",pct(.45,0),u(.55,-20,1,0),17,ink,bold,Enum.TextXAlignment.Right)
+	return text(row,"Value",opts.Text or "",pct(.45,0),u(.55,-20,1,0),typeSize.value,ink,bold,Enum.TextXAlignment.Right)
 end
 
 -- Shared state and lifecycle for all value controls.
@@ -1361,6 +1429,7 @@ end
 
 local function paintButton(b,variant,c)
 	local filled=variant=="Primary" or variant=="Danger"
+	b.Caption.TextSize=filled and 18 or typeSize.value
 	local bg=variant=="Danger" and danger or c
 	b.BackgroundColor3=filled and bg or (variant=="Ghost" and c or white)
 	b.BackgroundTransparency=variant=="Ghost" and .93 or 0
@@ -1409,6 +1478,12 @@ local function attach(group,row,opts)
 	end
 	function c:SetLabel(value)
 		row.Label.Text=value
+		if group.switchWidths and group.switchWidths[row] then
+			group.switchWidths[row]=captionWidth(value,typeSize.label)
+			group.page:_arrange()
+		else
+			group:_refit(row)
+		end
 		if self.shortcut then group.window:_queueHUD() end
 		return self
 	end
@@ -1640,10 +1715,14 @@ function Group:Keybind(opts)
 		assert(allowedKeys[name],"Unsupported key "..tostring(name))
 		return name
 	end
-	local function paint()
+	local function paint(name)
 		local active=win.listening and win.listening.button==b
+		local value=name or c:Get()
+		local empty=not active and value=="None"
 		paintButton(b,active and "Primary" or "Secondary",win.accent)
-		b.Caption.Text=active and "请按键…" or c:Get()
+		b.Caption.Text=active and "请按键…" or value
+		b.Caption.Font=empty and medium or bold
+		if empty then b.Caption.TextColor3=subtle end
 	end
 	local function assign(name)
 		if name~="None" and win.usedKeys[name] and win.usedKeys[name]~=input then error("Key already bound: "..name) end
@@ -1654,7 +1733,7 @@ function Group:Keybind(opts)
 			binding.KeyCode=allowedKeys[name]
 			input.Enabled=true
 		end
-		b.Caption.Text=name
+		paint(name)
 	end
 	opts.Default=opts.Default or "None"
 	if typeof(opts.Default)=="EnumItem" then opts.Default=opts.Default.Name end
@@ -2038,7 +2117,7 @@ function Group:Submenu(opts)
 end
 
 function Group:Checkbox(opts)
-	local row,label=self:_row(opts,self.window.compact and 40 or 52)
+	local row,label=self:_row(opts,self.window.compact and 44 or 52)
 	local b=button(row,"Checkbox",px(0,0),full)
 	label.Size=u(1,-77,1,0)
 	local markBox=box(b,"Box",u(1,-29,.5,0),px(22,22),white,7)
@@ -2134,6 +2213,23 @@ local function slider(group,opts,dual)
 	end
 	if dual then box(row,"Separator",u(1,-width-32,0,tight and 19 or 23),px(9,2),line,2) end
 	local area=button(row,"Slider",px(25,tight and 33 or 36),u(1,-50,1,tight and -34 or -40))
+	if tight and not dual and not opts.Height then
+		-- Keep a full-width track for fine steps, long names and narrow cards.
+		local valueBox=entries[1].Parent
+		group.fitters=group.fitters or {}
+		group.fitters[row]=function(space)
+			local minTrack=math.max(132,math.ceil((hi-lo)/step))
+			local x=math.max(110,captionWidth(caption.Text,caption.TextSize)+46)
+			local inline=space-x-118>=minTrack
+			row.Size=u(row.Size.X.Scale,0,0,inline and win.rowHeight or 66)
+			caption.Size=inline and px(x-38,win.rowHeight) or u(1,-123,0,38)
+			valueBox.Position=u(1,-18-width,0,inline and (win.rowHeight-32)/2 or 5)
+			valueBox.Size=px(width,inline and 32 or 28)
+			area.Position=inline and px(x,0) or px(25,33)
+			area.Size=inline and u(1,-x-118,1,0) or u(1,-50,1,-34)
+		end
+		group:_refit(row)
+	end
 	local track=box(area,"Track",u(0,0,.5,-3.5),u(1,0,0,7),trackColor,9)
 	local fill=box(track,"Fill",px(0,0),full,white,9)
 	local sheen=new("UIGradient",fill,{})
@@ -2248,6 +2344,7 @@ local function slider(group,opts,dual)
 		local nextStep=increment or step
 		snap=bounds(min,max,nextStep)
 		lo,hi,step=min,max,nextStep
+		group:_refit(row)
 		self.default=normalize(self.default)
 		return self:Set(self:Get())
 	end
@@ -2354,11 +2451,12 @@ end
 
 function Group:Summary(opts)
 	local row,label=self:_row(opts,62)
+	label.TextSize=19
 	local swatch=box(row,"Swatch",px(20,11),px(40,40),opts.Color or self.window.accent,12)
 	stroke(swatch,ink,.9)
 	local _,tint=icon(swatch,opts.Icon or "bookmark",pct(.5,.5),20,readable(swatch.BackgroundColor3))
 	label.Position,label.Size,label.Font,label.TextColor3=px(72,5),u(1,-89,0,27),bold,ink
-	local detail=text(row,"Detail",opts.Text or "",px(72,31),u(1,-89,0,24),15,muted,regular)
+	local detail=text(row,"Detail",opts.Text or "",px(72,31),u(1,-89,0,24),typeSize.detail,subtle,regular)
 	local c=attach(self,row,opts)
 	local win=self.window
 	function c:Set(title,description,color)
@@ -2376,8 +2474,8 @@ end
 function Group:Paragraph(opts)
 	local row,label=self:_row(opts,opts.Height or 85)
 	label.Size=u(1,-38,0,35)
-	label.TextColor3,label.Font=ink,bold
-	local message=wrap(row,"Message",opts.Text or "",px(20,33),u(1,-40,1,-39),16,muted)
+	label.TextColor3,label.Font,label.TextSize=ink,bold,19
+	local message=wrap(row,"Message",opts.Text or "",px(20,33),u(1,-40,1,-39),typeSize.detail,muted)
 	message.TextYAlignment=Enum.TextYAlignment.Top
 	local c=attach(self,row,opts)
 	function c:Set(value) message.Text=value return self end
@@ -2832,7 +2930,7 @@ local function picker(group,opts,multi)
 	local arrow,tint=icon(open,"down",u(1,-20,.5,0),16,muted)
 	local decorated=(opts.Colors or opts.Icons) and not multi
 	local start=decorated and 43 or 13
-	local value=text(open,"Value","",px(start,0),u(1,-start-(multi and 63 or 36),1,0),17,ink)
+	local value=text(open,"Value","",px(start,0),u(1,-start-(multi and 63 or 36),1,0),typeSize.value,ink)
 	local badge,c
 	local chips={}
 	local function glyph(parent,name,at)
@@ -3475,8 +3573,13 @@ function Group:ColorPicker(opts)
 end
 
 function Group:Toggle(opts)
-	local r,label=self:_row(opts,self.window.compact and 42 or 62)
+	local r,label=self:_row(opts,self.window.compact and 44 or 62)
 	local win=self.window
+	if win.compact and win.balance and self.item.balance and not self.item.full and not opts.Settings and not opts.Keybind then
+		self.switchWidths=self.switchWidths or {}
+		self.switchWidths[r]=captionWidth(label.Text,typeSize.label)
+		if win.stacked then self.page:_arrange() end
+	end
 	local hit=button(r,"Toggle",px(0,0),full,nil,12)
 	label.Size=u(1,opts.Settings and -150 or -92,1,0)
 	local track=box(hit,"Switch",u(1,opts.Settings and -64 or -18,.5,0),px(49,27),line,16)
@@ -3572,7 +3675,7 @@ function Group:Input(opts)
 	local count
 	if stacked then
 		row.Divider.Visible=false
-		label.Position,label.Size,label.TextSize=px(21,0),u(1,-112,0,31),16
+		label.Position,label.Size=px(21,0),u(1,-112,0,31)
 		if opts.Counter~=false then
 			count=text(row,"Count","",u(1,-100,0,0),px(79,31),15,subtle,medium,Enum.TextXAlignment.Right)
 		end
@@ -3836,7 +3939,7 @@ function Group:Banner(opts)
 	local row,label=self:_row(opts,opts.Height or (self.window.compact and 86 or 98))
 	local c=attach(self,row,opts)
 	local panel=box(row,"Banner",px(16,10),u(1,-32,1,-20),white,13)
-	local title=text(panel,"Heading","",px(44,7),u(1,-86,0,24),17,ink,bold)
+	local title=text(panel,"Heading","",px(44,7),u(1,-86,0,24),19,ink,bold)
 	local body=wrap(panel,"Body","",px(44,31),u(1,-53,1,-37),15,muted)
 	body.TextYAlignment=Enum.TextYAlignment.Top
 	label.Visible=false
@@ -5189,6 +5292,6 @@ function Window:Hotkeys(opts)
 end
 Window.HotKeys=Window.Hotkeys
 
-UI.Version="1.5.3"
+UI.Version="1.6.0"
 UI.Icon=icon
 return UI
