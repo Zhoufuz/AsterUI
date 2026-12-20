@@ -1,4 +1,4 @@
--- Aster UI · v1.2 · Client ModuleScript
+-- Aster UI · v1.3 · Client ModuleScript
 -- Place AsterUI in ReplicatedStorage. The demo is a separate LocalScript.
 local TweenService = game:GetService("TweenService")
 local Players = game:GetService("Players")
@@ -492,10 +492,10 @@ function Window:_layoutTabs(w,pad,bar)
 	end
 	local count=math.max(1,#self.pages)
 	local stacked=self.stacked
-	local available=stacked and w-pad*2 or math.min(w-270,460)
+	local available=stacked and w-pad*2 or math.min(w-304,436)
 	local overflow=count>math.floor(available/86)
 	local total=overflow and available or (stacked and available or math.min(available,math.max(312,count*86)))
-	local x=stacked and 0 or 14
+	local x=0
 	local y=stacked and 77 or bar/2
 	local width=total-(overflow and 128 or 0)
 	local visible=overflow and math.max(1,math.floor((width-8)/68)) or count
@@ -539,7 +539,8 @@ function Window:_layout()
 	self.scale.Scale=s
 	self.frame.Size=px(w,h)
 	self.title.Size=u(1,0,0,bar)
-	self.brand.Size=u(0,116,1,0)
+	self.searchButton.Visible=not self.mini
+	self.brand.Size=u(0,self.stacked and 116 or 84,1,0)
 	self.logo.Position=u(0,36,.5,0)
 	self:_layoutTabs(w,pad,bar)
 	for _,layer in ipairs(self.layers) do layer:_layout() end
@@ -559,7 +560,7 @@ function UI.new(config)
 	config=config or {}
 	local parent=config.Parent or Players.LocalPlayer:WaitForChild("PlayerGui")
 	local order=config.DisplayOrder or 40
-	local self=setmetatable({pages={},recentColors={},layers={},flags={},flagOrder={},usedKeys={},paints={},shadows={},offset=Vector2.zero,speed=.16,version=0,
+	local self=setmetatable({pages={},visits={},undo={},redo={},recentColors={},layers={},flags={},flagOrder={},usedKeys={},paints={},shadows={},offset=Vector2.zero,speed=.16,version=0,
 		accent=config.Accent or defaultAccent,queue={},duration=config.Duration or 3,
 		maxNotices=math.clamp(math.floor(config.MaxNotifications or 3),1,3),noticeIcons=true,bottomNotice=config.BottomNotice==true},Window)
 	self.gui=new("ScreenGui",parent,{Name=config.Name or "AsterUI",ResetOnSpawn=false,DisplayOrder=order,
@@ -609,7 +610,7 @@ function UI.new(config)
 	win:GetPropertyChangedSignal("Position"):Connect(syncShadows)
 	win:GetPropertyChangedSignal("Visible"):Connect(syncShadows)
 	self.title=box(win,"Header",px(0,0),u(1,0,0,80))
-	local drag=box(self.title,"DragArea",px(0,0),u(1,-106,1,0))
+	local drag=box(self.title,"DragArea",px(0,0),u(1,-137,1,0))
 	self.detector=new("UIDragDetector",drag,{ResponseStyle=Enum.UIDragDetectorResponseStyle.CustomOffset})
 	local start,origin
 	self.detector.DragStart:Connect(function(at) start,origin=at,self.offset end)
@@ -653,6 +654,7 @@ function UI.new(config)
 		b.Activated:Connect(callback)
 		return b
 	end
+	self.searchButton=windowButton("Search","search",-117,function() self:OpenSearch() end)
 	self.collapse=windowButton("Minimize","minus",-76,function() self:SetMinimized(not self.mini) end)
 	windowButton("Close","close",-35,function() self:SetVisible(false) end)
 	self.launcher=button(self.safe,"Launcher",u(.5,0,0,12),px(48,48),glass,17)
@@ -751,6 +753,9 @@ function Page:Group(title,symbol,opts)
 	self.window:_bind(tint)
 	self:_arrange()
 	local g=setmetatable({page=self,window=self.window,item=item,frame=area,count=0,rows={}},Group)
+	item.owner=g
+	g.searchable=not opts or opts.Searchable~=false
+	g.symbol=symbol or "window"
 	if opts and opts.Collapsible then
 		local hit=button(area,"Fold",px(0,0),u(1,0,0,59))
 		g.caret=icon(hit,"down",u(1,-29,.5,0),16,muted)
@@ -790,6 +795,9 @@ function Group:_row(opts,height)
 	local r=box(self.frame,opts.Id or ("Row"..self.count),px(0,y),u(1,0,0,h))
 	box(r,"Divider",px(20,0),u(1,-40,0,1),line).BackgroundTransparency=.59
 	local label=text(r,"Label",opts.Label,px(20,0),u(.5,-20,1,0),18,muted,medium)
+	if opts.Searchable==false then r:SetAttribute("Searchable",false) end
+	local words=type(opts.Keywords)=="table" and table.concat(opts.Keywords," ") or opts.Keywords or ""
+	r:SetAttribute("SearchTerms",(opts.Flag or "").." "..words)
 	table.insert(self.rows,r)
 	self:_flow()
 	return r,label
@@ -889,7 +897,7 @@ local function field(p,name,pos,size,placeholder,value,win,opts)
 				return measure:GetTextSize(s,o.TextSize,o.Font,Vector2.new(width,1e6)).Y
 			end
 			local value=o.Text
-			local height=math.max(math.ceil(viewport/scale),lines(value)+3)
+			local height=math.max(1,math.floor(viewport/scale),lines(value)+3)
 			o.Size=u(1,-5,0,height)
 			parent.CanvasSize=px(0,height)
 			if not o:IsFocused() or o.CursorPosition<1 then return end
@@ -899,6 +907,8 @@ local function field(p,name,pos,size,placeholder,value,win,opts)
 			parent.CanvasPosition=Vector2.new(0,y)
 		end
 		parent:GetPropertyChangedSignal("AbsoluteWindowSize"):Connect(follow)
+		o:GetPropertyChangedSignal("FontFace"):Connect(follow)
+		o:GetPropertyChangedSignal("TextSize"):Connect(follow)
 		o:GetPropertyChangedSignal("Text"):Connect(follow)
 		o:GetPropertyChangedSignal("CursorPosition"):Connect(follow)
 		follow()
@@ -974,7 +984,7 @@ local function action(p,name,title,pos,size,variant,c,cb)
 end
 
 local function attach(group,row,opts)
-	local c={Frame=row,enabled=true,visible=true}
+	local c={Frame=row,enabled=true,visible=true,group=group}
 	local veil=box(row,"Disabled",px(1,1),u(1,-2,1,-2),white,12)
 	veil.ZIndex,veil.BackgroundTransparency,veil.Visible=7,.5,false
 	function c:SetEnabled(value)
@@ -1036,17 +1046,20 @@ end
 
 function Window:GetControl(flag) return self.flags[flag] end
 
-function Window:ExportConfig()
-	local t={}
-	for flag,c in pairs(self.flags) do
-		local v=c:Get()
+function Window:ExportConfig(pretty)
+	local lines={}
+	for _,flag in ipairs(self.flagOrder) do
+		local v=self.flags[flag]:Get()
 		if typeof(v)=="Color3" then v="#"..v:ToHex() end
-		t[flag]=v
+		local key=HttpService:JSONEncode(flag)
+		local value=HttpService:JSONEncode(v)
+		table.insert(lines,(pretty and "  " or "")..key..(pretty and ": " or ":")..value)
 	end
-	return HttpService:JSONEncode(t)
+	if #lines==0 then return "{}" end
+	return pretty and "{\n"..table.concat(lines,",\n").."\n}" or "{"..table.concat(lines,",").."}"
 end
 
-local function applyValues(win,changes,silent)
+local function checkKeys(win,changes)
 	-- Check the final map, allowing a swap such as K <-> J.
 	local occupied=table.clone(win.usedKeys)
 	for _,pair in ipairs(changes) do
@@ -1056,10 +1069,16 @@ local function applyValues(win,changes,silent)
 	for _,pair in ipairs(changes) do
 		local c,v=pair[1],pair[2]
 		if c.shortcut and v~="None" then
-			if occupied[v] then return false,"Duplicate shortcut: "..v end
+			if occupied[v] then return false,"快捷键 "..v.." 已被占用" end
 			occupied[v]=c.shortcut
 		end
 	end
+	return true
+end
+
+local function applyValues(win,changes,silent)
+	local valid,why=checkKeys(win,changes)
+	if not valid then return false,why end
 	win:CancelListening()
 	for _,pair in ipairs(changes) do
 		local c=pair[1]
@@ -1073,27 +1092,94 @@ local function applyValues(win,changes,silent)
 	return true,#changes
 end
 
-function Window:ImportConfig(source,silent)
-	-- Validate the complete payload before applying any values.
-	local ok,changes=pcall(function()
-		local t=HttpService:JSONDecode(source)
-		assert(type(t)=="table" and source:match("^%s*{"),"Expected a JSON object")
-		local staged={}
-		for _,flag in ipairs(self.flagOrder) do
-			local v,c=t[flag],self.flags[flag]
-			if v~=nil then
+-- Decode and validate independently of rendering or writing settings.
+local function prepare(win,source)
+	local ok,values=pcall(function() return HttpService:JSONDecode(source) end)
+	if not ok or type(values)~="table" or not source:match("^%s*{") then
+		return nil,"请粘贴完整的 JSON 配置对象"
+	end
+	local changes,preview={},{}
+	for _,flag in ipairs(win.flagOrder) do
+		local raw,c=values[flag],win.flags[flag]
+		if raw~=nil then
+			local name=c.Frame.Label.Text
+			local valid,value=pcall(function()
 				if typeof(c.default)=="Color3" then
-					assert(type(v)=="string" and v:match("^#%x%x%x%x%x%x$"),"Expected #RRGGBB")
-					v=hex(v:sub(2))
+					assert(type(raw)=="string" and raw:match("^#%x%x%x%x%x%x$"))
+					raw=hex(raw:sub(2))
 				end
-				table.insert(staged,{c,c:_normalize(v)})
+				local normalized=c:_normalize(raw)
+				if c.validate then assert(c.validate(normalized)) end
+				return normalized
+			end)
+			if not valid then return nil,"请检查「"..name.."」的值（"..flag.."）" end
+			local old=c:Get()
+			table.insert(changes,{c,value})
+			if not same(old,value) then
+				table.insert(preview,{Flag=flag,Label=name,Page=c.group.page.title,Before=old,After=copy(value)})
 			end
 		end
-		assert(#staged>0,"No matching settings")
-		return staged
-	end)
-	if not ok then return false,tostring(changes) end
-	return applyValues(self,changes,silent)
+	end
+	if #changes==0 then return nil,"没有与当前窗口匹配的设置" end
+	local safe,err=checkKeys(win,changes)
+	if not safe then return nil,err end
+	return changes,preview
+end
+
+function Window:PreviewConfig(source)
+	local changes,report=prepare(self,source)
+	if not changes then return false,report end
+	return true,report,#changes
+end
+
+-- Each history record only owns the fields changed by this operation.
+-- Later edits to those fields must never be overwritten by undo or redo.
+local function pushRecord(stack,record)
+	table.insert(stack,record)
+	if #stack>15 then table.remove(stack,1) end
+end
+
+function Window:ImportConfig(source,silent)
+	local changes,report=prepare(self,source)
+	if not changes then return false,report end
+	local ok,result=applyValues(self,changes,silent)
+	if ok and #report>0 then
+		pushRecord(self.undo,report)
+		table.clear(self.redo)
+	end
+	return ok,result
+end
+
+local function restoreConfig(win,from,to,expected,target,silent)
+	local record=from[#from]
+	if not record then return false,"目前没有可恢复的配置" end
+	local changes={}
+	for _,part in ipairs(record) do
+		local c=win.flags[part.Flag]
+		if not same(c:Get(),part[expected]) then return false,"「"..part.Label.."」已修改，未覆盖当前设置" end
+		local valid,value=pcall(function()
+			local v=c:_normalize(part[target])
+			assert(same(v,part[target]))
+			return v
+		end)
+		if not valid then return false,"「"..part.Label.."」的可选范围已更改" end
+		table.insert(changes,{c,value})
+	end
+	local ok,result=applyValues(win,changes,silent)
+	if ok then pushRecord(to,table.remove(from)) end
+	return ok,result
+end
+
+function Window:UndoConfig(silent)
+	return restoreConfig(self,self.undo,self.redo,"After","Before",silent)
+end
+
+function Window:RedoConfig(silent)
+	return restoreConfig(self,self.redo,self.undo,"Before","After",silent)
+end
+
+function Window:ConfigHistory()
+	return #self.undo,#self.redo
 end
 
 function Window:ResetConfig(silent)
@@ -1300,19 +1386,29 @@ end
 function Layer:Buttons(list)
 	local n=#list
 	assert(n>0 and n<=3,"Use 1 to 3 dialog buttons")
+	self.actions={}
 	local bar=box(self.panel,"Actions",u(0,18,1,-60),u(1,-36,0,42))
 	for i,item in ipairs(list) do
 		local function click()
-			if self.closed or self.busy then return end
+			if self.closed or self.busy or self.win.layers[#self.win.layers]~=self then return false end
 			self.busy=true
 			local ok,keep=pcall(function() if item.Activated then return item.Activated(self) end end)
 			self.busy=false
-			if not ok then warn(keep) return end
+			if not ok then warn(keep) return false end
 			if keep~=false and not self.closed then self:Close(item.Id or "submit") end
+			return keep~=false
 		end
-		action(bar,item.Id or ("Action"..i),item.Label,u((i-1)/n,8*(i-1)/n,0,0),
+		local id=item.Id or ("Action"..i)
+		self.actions[id]=click
+		local button=action(bar,id,item.Label,u((i-1)/n,8*(i-1)/n,0,0),
 			u(1/n,-8*(n-1)/n,1,0),item.Variant or (i==n and "Primary" or "Secondary"),self.win.accent,click)
+		if item.Disabled then button.Interactable=false button.Caption.TextTransparency=.55 end
 	end
+end
+
+function Layer:Activate(id)
+	if self.closed or not self.actions or not self.actions[id] or not self.panel.Actions[id].Interactable then return false end
+	return self.actions[id]()
 end
 
 local function pairActions(opts,submit)
@@ -1359,6 +1455,14 @@ function Window:Dialog(opts)
 	local buttons=opts.Buttons or pairActions(opts,submit)
 	if opts.Alert then buttons={buttons[#buttons]} end
 	layer:Buttons(buttons)
+	if layer.field and prompt and not opts.Buttons then
+		layer.field.FocusLost:Connect(function(enter)
+			if enter and opts.SubmitOnEnter~=false and not opts.Danger then layer:Activate("Confirm") end
+		end)
+		if opts.AutoFocus then task.defer(function()
+			if not layer.closed and self.layers[#self.layers]==layer then layer.field:CaptureFocus() end
+		end) end
+	end
 	return layer
 end
 
@@ -1402,7 +1506,8 @@ function Window:Menu(opts)
 end
 
 function Group:Button(opts)
-	local row=self:_row({Label="",Id=opts.Id},64)
+	local row=self:_row({Label="",Id=opts.Id,Searchable=opts.Searchable,Keywords=opts.Keywords},64)
+	row:SetAttribute("SearchLabel",opts.Label)
 	local win=self.window
 	local c=attach(self,row,opts)
 	local side=opts.Secondary
@@ -1439,6 +1544,7 @@ function Group:Button(opts)
 	end
 	function c:SetLabel(value)
 		opts.Label=value
+		row:SetAttribute("SearchLabel",value)
 		if not self.loading then main.Caption.Text=value end
 		return self
 	end
@@ -1781,6 +1887,27 @@ function Group:Progress(opts)
 	end,function(v) return math.clamp(v,0,100) end)
 end
 
+function Group:Summary(opts)
+	local row,label=self:_row(opts,62)
+	local swatch=box(row,"Swatch",px(20,11),px(40,40),opts.Color or self.window.accent,12)
+	stroke(swatch,ink,.9)
+	local _,tint=icon(swatch,opts.Icon or "bookmark",pct(.5,.5),20,readable(swatch.BackgroundColor3))
+	label.Position,label.Size,label.Font,label.TextColor3=px(72,5),u(1,-89,0,27),bold,ink
+	local detail=text(row,"Detail",opts.Text or "",px(72,31),u(1,-89,0,24),15,muted,regular)
+	local c=attach(self,row,opts)
+	local win=self.window
+	function c:Set(title,description,color)
+		label.Text=title
+		detail.Text=description or ""
+		if color then
+			tint(readable(color))
+			move(swatch,win.speed,{BackgroundColor3=color})
+		end
+		return self
+	end
+	return c
+end
+
 function Group:Paragraph(opts)
 	local row,label=self:_row(opts,opts.Height or 85)
 	label.Size=u(1,-38,0,35)
@@ -1794,7 +1921,7 @@ function Group:Paragraph(opts)
 end
 
 function Group:Divider(label)
-	local row,t=self:_row({Label=label or ""},label and 40 or 12)
+	local row,t=self:_row({Label=label or "",Searchable=false},label and 40 or 12)
 	t.Size=u(1,-40,1,0)
 	t.TextSize,t.Font,t.TextColor3=15,bold,subtle
 	return row
@@ -1852,6 +1979,339 @@ function Group:Radio(opts) return optionButtons(self,opts,true) end
 function Group:Segmented(opts) return optionButtons(self,opts,false) end
 
 -- Pickers use the safe area so a clipped/scrolled page cannot crop the menu.
+-- A circular pool keeps just the visible rows and a small overscan margin.
+-- The logical index is independent of both the pool slot and the filtered rank.
+local function listPool(list,pitch,scale,make,bind,capacity)
+	local slots={}
+	local state={count=0}
+	local function paint(force)
+		local n=state.count
+		local first=math.clamp(math.floor(list.CanvasPosition.Y/(pitch*scale()))-1,1,math.max(1,n-capacity+1))
+		if not force and state.first==first then return end
+		state.first=first
+		local last=math.min(n,first+capacity-1)
+		for i,slot in pairs(slots) do
+			if slot.rank and (slot.rank<first or slot.rank>last or force) then
+				slot.rank=nil
+				slot.node.Visible=false
+			end
+		end
+		for rank=first,last do
+			local i=(rank-1)%capacity+1
+			local slot=slots[i]
+			if not slot then
+				slot={}
+				slot.node=make(slot)
+				slots[i]=slot
+			end
+			if slot.rank~=rank then
+				slot.rank=rank
+				slot.node.Position=px(2,(rank-1)*pitch+2)
+				bind(slot,rank)
+				slot.node.Visible=true
+			end
+		end
+	end
+	function state:Set(count,offset)
+		self.count=count
+		list.CanvasSize=px(0,count*pitch)
+		list.CanvasPosition=Vector2.new(0,offset or 0)
+		paint(true)
+	end
+	function state:Reveal(rank)
+		local step=pitch*scale()
+		local y=math.min((rank-1)*step,math.max(list.CanvasPosition.Y,rank*step-list.AbsoluteWindowSize.Y))
+		list.CanvasPosition=Vector2.new(0,math.max(0,y))
+		paint(false)
+	end
+	list:GetPropertyChangedSignal("CanvasPosition"):Connect(function() paint(false) end)
+	return state
+end
+
+-- Search the live labels, never the contents of text boxes.
+local function displayValue(v)
+	if typeof(v)=="Color3" then return "#"..v:ToHex():upper() end
+	if type(v)=="boolean" then return v and "开启" or "关闭" end
+	if type(v)=="table" then
+		if type(v[1])=="number" then return tostring(v[1]).." – "..tostring(v[2]) end
+		return #v>0 and table.concat(v,"、") or "未选择"
+	end
+	return tostring(v)
+end
+
+function Window:Find(query)
+	local q=(query or ""):lower():match("^%s*(.-)%s*$")
+	local found={}
+	local function add(page,group,row,label,icon,extra)
+		if label=="" or not row.Parent or row:GetAttribute("Hidden") then return end
+		local groupName=group and group.frame.Heading.Text or ""
+		local title=label:lower()
+		local haystack=table.concat({title,page.title,groupName,extra or ""}," "):lower()
+		for term in q:gmatch("%S+") do
+			if not haystack:find(term,1,true) then return end
+		end
+		local rank=title==q and 0 or (title:find(q,1,true)==1 and 1 or (title:find(q,1,true) and 2 or 3))
+		if q=="" then
+			local visit=table.find(self.visits,row)
+			rank=visit or (row==page.body and 10 or 20)
+		end
+		table.insert(found,{Page=page,Group=group,Frame=row,Label=label,Icon=icon,Rank=rank,Index=#found+1})
+	end
+	for _,page in ipairs(self.pages) do
+		add(page,nil,page.body,page.title,"stack",string.format("%02d",page.index))
+		for _,item in ipairs(page.items) do
+			local group=item.owner
+			if group and group.searchable then
+				for _,row in ipairs(group.rows) do
+					if row:GetAttribute("Searchable")~=false then
+						local label=row:GetAttribute("SearchLabel") or row.Label.Text
+						add(page,group,row,label,group.symbol,row:GetAttribute("SearchTerms"))
+					end
+				end
+			elseif item.actions then
+				for _,b in ipairs(item.actions) do
+					if b.Visible and b:GetAttribute("Searchable")~=false then
+						add(page,nil,b,b.Label.Text,"controls",b:GetAttribute("SearchTerms"))
+					end
+				end
+			end
+		end
+	end
+	table.sort(found,function(a,b)
+		if a.Rank==b.Rank then return a.Index<b.Index end
+		return a.Rank<b.Rank
+	end)
+	return found
+end
+
+function Window:Reveal(result)
+	if self.dead or type(result)~="table" or not result.Page or result.Page.window~=self then return false end
+	local target,page=result.Frame,result.Page
+	if not target.Parent or target:GetAttribute("Hidden") then return false end
+	if not self.frame.Visible then self:SetVisible(true) elseif self.mini then self:SetMinimized(false) end
+	if result.Group and result.Group.collapsed then result.Group:Collapse(false) end
+	page:Select()
+	local visits=self.visits
+	local old=table.find(visits,target)
+	if old then table.remove(visits,old) end
+	table.insert(visits,1,target)
+	if #visits>5 then table.remove(visits) end
+	if target==page.body then return true end
+	task.defer(function()
+		if self.dead or self.current~=page or not target.Parent or not target.Visible then return end
+		local body=page.body
+		local y=target.AbsolutePosition.Y-body.AbsolutePosition.Y+body.CanvasPosition.Y
+		local h=body.AbsoluteWindowSize.Y
+		local destination=math.clamp(y-(h-target.AbsoluteSize.Y)/2,0,math.max(0,body.AbsoluteCanvasSize.Y-h))
+		if y<body.CanvasPosition.Y+3 or y+target.AbsoluteSize.Y>body.CanvasPosition.Y+h-3 then
+			move(body,self.speed,{CanvasPosition=Vector2.new(0,destination)})
+		end
+		if self.spotlight then self.spotlight:Destroy() end
+		local flash=box(target,"Spotlight",px(3,2),u(1,-6,1,-4),self.accent,12)
+		self.spotlight=flash
+		flash.BackgroundTransparency,flash.ZIndex=.90,6
+		local edge=stroke(flash,self.accent,.27,1.5)
+		task.delay(.72,function()
+			if not flash.Parent then return end
+			move(flash,self.speed*2,{BackgroundTransparency=1})
+			move(edge,self.speed*2,{Transparency=1})
+			task.wait(self.speed*2)
+			if self.spotlight==flash then self.spotlight=nil end
+			flash:Destroy()
+		end)
+	end)
+	return true
+end
+
+function Window:OpenSearch(initial)
+	if self.dead or #self.pages==0 or #self.layers>0 then return end
+	if not self.frame.Visible then self:SetVisible(true) elseif self.mini then self:SetMinimized(false) end
+	local layer=self:_sheet("快速查找","search",488,424)
+	local body=layer.body
+	body.CanvasSize=px(0,0)
+	body.ScrollingEnabled=false
+	local search=field(body,"Query",px(5,5),u(1,-10,0,42),"搜索标签、控件或设置名称",initial or "",self)
+	layer.field=search
+	local summary=text(body,"Summary","",px(8,50),u(.5,-8,0,32),15,subtle)
+	local help=text(body,"Hint","上下键选择，回车定位",u(.5,-6,0,50),u(.5,0,0,32),14,subtle,regular,Enum.TextXAlignment.Right)
+	help.Visible=UserInputService.PreferredInput==Enum.PreferredInput.KeyboardAndMouse
+	local results=scroll(body,"Results")
+	results.Position,results.Size=px(2,82),u(1,-4,1,-82)
+	local empty=text(results,"Empty","未找到匹配项，试试更短的关键词",px(0,0),full,16,muted,medium,Enum.TextXAlignment.Center)
+	local items,nodes={},{}
+	local active=1
+	local function draw(slot,animated)
+		local b=slot.node
+		local on=slot.rank==active
+		move(b,animated and self.speed*.7 or 0,{BackgroundTransparency=on and 0 or 1})
+		b.IconPlate.BackgroundColor3=on and self.accent or self.accent:Lerp(white,.87)
+		slot.tint(on and readable(self.accent) or self.accent:Lerp(ink,.17))
+		b.Title.TextColor3=on and self.accent:Lerp(ink,.5) or ink
+		b.Go.Visible=on
+	end
+	local pool
+	local function selectIndex(i,reveal)
+		if not items[i] then return end
+		active=i
+		if reveal then pool:Reveal(i) end
+		for _,slot in ipairs(nodes) do if slot.rank then draw(slot,true) end end
+	end
+	local function activate(i)
+		if layer.closed or not items[i] then return end
+		layer:Close("select")
+		self:Reveal(items[i])
+	end
+	local function make(slot)
+		local b=button(results,"Result",px(2,0),u(1,-7,0,48),self.accent:Lerp(white,.845),12)
+		box(b,"IconPlate",px(9,7),px(34,34),white,10)
+		text(b,"Title","",px(54,3),u(1,-94,0,23),17,ink,bold)
+		text(b,"Path","",px(54,24),u(1,-94,0,20),14,subtle,regular)
+		icon(b,"right",u(1,-22,.5,0),15,self.accent:Lerp(ink,.16)).Name="Go"
+		b.MouseMoved:Connect(function()
+			if slot.rank and slot.rank~=active then selectIndex(slot.rank,false) end
+		end)
+		b.Activated:Connect(function() activate(slot.rank) end)
+		table.insert(nodes,slot)
+		return b
+	end
+	local function bind(slot,i)
+		local b,hit=slot.node,items[i]
+		b.Name="Result"..i
+		b.Title.Text=hit.Label
+		if hit.Frame==hit.Page.body then
+			b.Path.Text=string.format("标签  %02d  /  %02d",hit.Page.index,#self.pages)
+		else
+			b.Path.Text=hit.Page.title.."   /   "..(hit.Group and hit.Group.frame.Heading.Text or "页面操作")
+		end
+		if slot.icon then slot.icon:Destroy() end
+		slot.icon,slot.tint=icon(b.IconPlate,hit.Icon,pct(.5,.5),18,self.accent)
+		draw(slot,false)
+	end
+	pool=listPool(results,52,function() return layer.scale.Scale end,make,bind,9)
+	local function refresh()
+		if layer.closed then return end
+		items=self:Find(search.Text)
+		active=1
+		local blank=not search.Text:match("%S")
+		summary.Text=blank and (#self.visits>0 and "最近访问与全部设置" or "全部标签与控件") or ("匹配 "..#items.." 项")
+		empty.Visible=#items==0
+		pool:Set(#items,0)
+	end
+	search:GetPropertyChangedSignal("Text"):Connect(refresh)
+	refresh()
+	local key=UserInputService.InputBegan:Connect(function(input)
+		if layer.closed or self.layers[#self.layers]~=layer or input.UserInputType~=Enum.UserInputType.Keyboard then return end
+		local k=input.KeyCode
+		if k==Enum.KeyCode.Escape then layer:Close("cancel") return end
+		if #items==0 then return end
+		if k==Enum.KeyCode.Up or k==Enum.KeyCode.Down then
+			selectIndex((active-1+(k==Enum.KeyCode.Up and -1 or 1))%#items+1,true)
+		elseif k==Enum.KeyCode.Return or k==Enum.KeyCode.KeypadEnter then
+			activate(active)
+		end
+	end)
+	layer.root.Destroying:Connect(function() key:Disconnect() end)
+	layer.onClose=function() key:Disconnect() end
+	search.FocusLost:Connect(function(enter) if enter then activate(active) end end)
+	if UserInputService.PreferredInput==Enum.PreferredInput.KeyboardAndMouse then
+		task.defer(function() if not layer.closed then search:CaptureFocus() end end)
+	end
+	return layer
+end
+
+-- Configuration transfer keeps draft text in the lower dialog while reviewing.
+function Window:ConfigDialog(mode,options)
+	assert(mode=="Import" or mode=="Export","Use Import or Export")
+	options=options or {}
+	local export=mode=="Export"
+	local layer=self:_sheet(export and "导出配置" or "导入配置","stack",492,385,{Footer=true})
+	local body=layer.body
+	local caption=export and "选中并复制下方文本，保存到本地。" or "粘贴配置文本，确认更改后才会生效。"
+	text(body,"Hint",caption,px(6,0),u(1,-12,0,30),16,muted)
+	local initial=export and self:ExportConfig(true) or (options.Text or "")
+	local entry,editor=field(body,"JSON",px(5,38),u(1,-10,0,170),"粘贴 JSON 配置",initial,self,
+		{MultiLine=true,Clearable=not export})
+	layer.field=entry
+	entry.Font,entry.TextSize=Enum.Font.Code,16
+	local status=text(body,"Status","",px(7,214),u(1,-14,0,30),15,muted)
+	local function resetStatus()
+		editor:Paint(false)
+		status.TextColor3=muted
+		status.Text=export and string.format("共 %d 项设置",#self.flagOrder) or
+			(entry.Text=="" and "未输入配置" or string.format("已输入 %d 个字符",utf8.len(entry.Text) or 0))
+	end
+	local function issue(message)
+		editor:Paint(true)
+		status.TextColor3=danger
+		status.Text=message
+		return false
+	end
+	entry:GetPropertyChangedSignal("Text"):Connect(function()
+		if export and entry.Text~=initial then entry.Text=initial end
+		resetStatus()
+	end)
+	resetStatus()
+	function layer:SelectAll()
+		if self.closed then return end
+		entry:CaptureFocus()
+		selectText(entry)
+	end
+	if export then
+		layer:Buttons({
+			{Id="SelectAll",Label="全选文本",Activated=function() layer:SelectAll() return false end},
+			{Id="Done",Label="完成",Variant="Primary"},
+		})
+		return layer
+	end
+	local function review()
+		local source=entry.Text
+		local ok,changes,matched=self:PreviewConfig(source)
+		if not ok then return issue(changes) end
+		if #changes==0 then
+			status.TextColor3=muted
+			status.Text="配置与当前设置一致，无需导入"
+			return false
+		end
+		if entry:IsFocused() then entry:ReleaseFocus() end
+		local preview=self:_sheet("检查更改","stack",492,math.min(454,184+54*#changes),{Footer=true})
+		local list=preview.body
+		local y=41
+		text(list,"Summary",string.format("将更新 %d 项，保留 %d 项相同设置",#changes,matched-#changes),px(7,0),u(1,-14,0,35),16,muted)
+		for i,part in ipairs(changes) do
+			local long=math.max(utf8.len(displayValue(part.Before)),utf8.len(displayValue(part.After)))>9
+			local strip=box(list,"Change"..i,px(4,y),u(1,-12,0,long and 78 or 49),white,10)
+			y+=long and 83 or 54
+			text(strip,"Label",part.Label,px(12,3),u(.45,-18,0,24),16,ink,bold)
+			text(strip,"Page",part.Page,px(12,25),u(.45,-18,0,19),14,subtle,regular)
+			local before=text(strip,"Before",displayValue(part.Before),u(.4,0,0,0),u(.27,-8,1,0),15,subtle,regular,Enum.TextXAlignment.Right)
+			local arrow=icon(strip,"right",pct(.70,.5),13,subtle)
+			local after=text(strip,"After",displayValue(part.After),u(.73,4,0,0),u(.27,-12,1,0),15,self.accent:Lerp(ink,.34),bold)
+			if long then
+				before.Position,before.Size=px(6,47),u(.5,-19,0,24)
+				after.Position,after.Size=u(.5,13,0,47),u(.5,-19,0,24)
+				arrow.Position=u(.5,0,0,59)
+			end
+		end
+		list.CanvasSize=px(0,y+4)
+		preview:Buttons({
+			{Id="Back",Label="返回编辑"},
+			{Id="Apply",Label="确认导入",Variant="Primary",Activated=function()
+				local success,result=self:ImportConfig(source)
+				if not success then preview:Close("back") return issue(result) end
+				layer:Close("applied")
+				if options.Applied then options.Applied(#changes) end
+				self:Notify({Title="配置已导入",Message=string.format("已更新 %d 项设置。",#changes)})
+			end},
+		})
+		return false
+	end
+	layer:Buttons({
+		{Id="Cancel",Label="取消"},
+		{Id="Review",Label="检查更改",Variant="Primary",Activated=review},
+	})
+	return layer
+end
+
 local function checkedOptions(list)
 	assert(type(list)=="table" and #list>0,"Options required")
 	local seen={}
@@ -1859,12 +2319,13 @@ local function checkedOptions(list)
 		assert(type(name)=="string" and not seen[name],"Options must be unique strings")
 		seen[name]=true
 	end
-	return table.clone(list)
+	return table.clone(list),seen
 end
 
 local function picker(group,opts,multi)
 	opts=table.clone(opts)
-	opts.Options=checkedOptions(opts.Options)
+	local validOptions
+	opts.Options,validOptions=checkedOptions(opts.Options)
 	local win=group.window
 	local row,label=group:_row(opts,opts.Height or 62)
 	local limit=opts.MaxSelected or math.huge
@@ -1941,12 +2402,12 @@ local function picker(group,opts,multi)
 		value.Visible=n==0
 	end
 	local function normalize(v)
-		if not multi then assert(table.find(opts.Options,v),"Unknown value") return v end
+		if not multi then assert(validOptions[v],"Unknown value") return v end
 		for k in pairs(v) do assert(type(k)=="number" and k>=1 and k<=#v and k%1==0,"Expected list") end
-		local list={}
+		local list,used={},{}
 		for _,name in ipairs(v) do
-			assert(table.find(opts.Options,name),"Unknown value")
-			if not table.find(list,name) then table.insert(list,name) end
+			assert(validOptions[name],"Unknown value")
+			if not used[name] then table.insert(list,name) used[name]=true end
 		end
 		assert(#list<=limit,"Too many selected options")
 		return list
@@ -2004,13 +2465,13 @@ local function picker(group,opts,multi)
 	end
 	c._deactivate=c.Close
 	function c:SetOptions(options)
-		local list=checkedOptions(options)
+		local list,valid=checkedOptions(options)
 		self:Close()
-		opts.Options=list
+		opts.Options,validOptions=list,valid
 		local function keep(v)
 			if not multi then return table.find(list,v) and v or list[1] end
 			local result={}
-			for _,o in ipairs(v) do if table.find(list,o) then table.insert(result,o) end end
+			for _,o in ipairs(v) do if validOptions[o] then table.insert(result,o) end end
 			return result
 		end
 		self.default=keep(self.default)
@@ -2097,12 +2558,15 @@ local function picker(group,opts,multi)
 		list.Position,list.Size=px(7,top),u(1,-14,1,-top-bottom)
 		list.ScrollBarImageTransparency=.55
 		local empty=text(list,"Empty","没有匹配的选项",px(0,0),full,16,subtle,medium,Enum.TextXAlignment.Center)
-		local entries,filtered={},{}
+		local entries,filtered,positions={},{},{}
 		local cursor=0
+		local pool
+		local virtual=#opts.Options>32
 		local clear,apply
 		local selected={}
 		local function mark(i)
 			local b=entries[i]
+			if not b or not positions[i] then return end
 			local name=opts.Options[i]
 			local chosen=multi and selected[name] or draft==name
 			local active=filtered[cursor]==i
@@ -2132,7 +2596,8 @@ local function picker(group,opts,multi)
 			if previous then mark(previous) end
 			if not filtered[index] then return end
 			mark(filtered[index])
-			if scrollTo then
+			if scrollTo and pool then pool:Reveal(index)
+			elseif scrollTo then
 				local low=(index-1)*step*scale
 				local high=index*step*scale-list.AbsoluteWindowSize.Y
 				local offset=list.CanvasPosition.Y
@@ -2154,7 +2619,7 @@ local function picker(group,opts,multi)
 				clear.Interactable=#draft>0
 				clear.Caption.TextTransparency=#draft==0 and .5 or 0
 			end
-			for _,i in ipairs(filtered) do mark(i) end
+			for i in pairs(entries) do mark(i) end
 		end
 		local function choose(i)
 			if win.popup~=shield or not i then return end
@@ -2172,7 +2637,9 @@ local function picker(group,opts,multi)
 				if allVisible then
 					local remove={}
 					for _,i in ipairs(filtered) do remove[opts.Options[i]]=true end
-					for j=#draft,1,-1 do if remove[draft[j]] then table.remove(draft,j) end end
+					local keep={}
+					for _,name in ipairs(draft) do if not remove[name] then table.insert(keep,name) end end
+					draft=keep
 				else
 					for _,i in ipairs(filtered) do
 						if #draft>=limit then break end
@@ -2190,12 +2657,10 @@ local function picker(group,opts,multi)
 				c:Close() c:Set(draft)
 			end)
 		end
-		for i,name in ipairs(opts.Options) do
-			local b=button(list,"Option"..i,px(2,0),u(1,-6,0,step-4),white,10)
-			entries[i]=b
+		local function makeOption(slot)
+			local b=button(list,"Option",px(2,0),u(1,-6,0,step-4),white,10)
 			stroke(b,win.accent,.52).Name="Cursor"
-			local at=glyph(b,name,u(0,22,.5,0)) and 43 or 13
-			text(b,"Title",name,px(at,0),u(1,-at-42,1,0),17,ink)
+			text(b,"Title","",px(13,0),u(1,-55,1,0),17,ink)
 			if multi then
 				local tick=box(b,"Tick",u(1,-23,.5,0),px(19,19),white,6)
 				tick.AnchorPoint=center
@@ -2209,19 +2674,57 @@ local function picker(group,opts,multi)
 				local dot=box(tick,"Fill",pct(.5,.5),px(9,9),accent,10)
 				dot.AnchorPoint=center
 			end
-			b.MouseEnter:Connect(function() selectIndex(table.find(filtered,i) or 0,false) end)
-			b.MouseLeave:Connect(function() if filtered[cursor]==i then selectIndex(0,false) end end)
-			b.Activated:Connect(function() choose(i) end)
+			b.MouseMoved:Connect(function()
+				local index=positions[slot.id]
+				if index and cursor~=index then selectIndex(index,false) end
+			end)
+			b.MouseLeave:Connect(function()
+				if filtered[cursor]==slot.id then selectIndex(0,false) end
+			end)
+			b.Activated:Connect(function()
+				if b.Visible and positions[slot.id] then choose(slot.id) end
+			end)
+			return b
+		end
+		local function assignOption(slot,i)
+			local b=slot.node
+			if slot.id and entries[slot.id]==b then entries[slot.id]=nil end
+			entries[i],slot.id=b,i
+			b.Name="Option"..i
+			b:SetAttribute("State",nil)
+			if b:FindFirstChild("Symbol") then b.Symbol:Destroy() end
+			local name=opts.Options[i]
+			local at=glyph(b,name,u(0,22,.5,0)) and 43 or 13
+			b.Title.Text,b.Title.Position,b.Title.Size=name,px(at,0),u(1,-at-42,1,0)
+			mark(i)
+		end
+		if virtual then
+			pool=listPool(list,step,function() return scale end,makeOption,function(slot,rank)
+				assignOption(slot,filtered[rank])
+			end,math.max(6,rows+5))
+		else
+			for i=1,#opts.Options do
+				local slot={}
+				slot.node=makeOption(slot)
+				assignOption(slot,i)
+			end
 		end
 		local function filter()
+			if win.popup~=shield then return end
 			local query=search and search.Text:lower():match("^%s*(.-)%s*$") or ""
 			table.clear(filtered)
+			table.clear(positions)
 			cursor=0
-			for i,b in ipairs(entries) do
-				b.Visible=opts.Options[i]:lower():find(query,1,true)~=nil
-				if b.Visible then
-					b.Position=px(2,#filtered*step+2)
+			for i,name in ipairs(opts.Options) do
+				local matches=query=="" or name:lower():find(query,1,true)~=nil
+				if matches then
 					table.insert(filtered,i)
+					positions[i]=#filtered
+				end
+				if not virtual then
+					local b=entries[i]
+					b.Visible=matches
+					if matches then b.Position=px(2,(#filtered-1)*step+2) end
 				end
 			end
 			empty.Visible=#filtered==0
@@ -2230,10 +2733,14 @@ local function picker(group,opts,multi)
 				dock.Size=px(w,needed)
 				if up and not floating and not side then dock.Position=target+px(0,math.round((h-needed)*scale)) end
 			end
-			list.CanvasSize=px(0,step*#filtered)
 			local current=not multi and query=="" and table.find(opts.Options,draft) or 1
 			local first=math.clamp(current-2,0,math.max(0,#filtered-rows))
-			list.CanvasPosition=Vector2.new(0,first*step*scale)
+			if pool then
+				pool:Set(#filtered,first*step*scale)
+			else
+				list.CanvasSize=px(0,step*#filtered)
+				list.CanvasPosition=Vector2.new(0,first*step*scale)
+			end
 			update()
 		end
 		if search then search:GetPropertyChangedSignal("Text"):Connect(filter) end
@@ -2243,7 +2750,10 @@ local function picker(group,opts,multi)
 			local key=io.KeyCode
 			if key==Enum.KeyCode.Escape then c:Close() return end
 			if #filtered==0 then return end
-			if key==Enum.KeyCode.Down or key==Enum.KeyCode.Up then
+			if key==Enum.KeyCode.PageDown or key==Enum.KeyCode.PageUp then
+				local delta=math.max(1,rows)*(key==Enum.KeyCode.PageDown and 1 or -1)
+				selectIndex(math.clamp(math.max(1,cursor)+delta,1,#filtered),true)
+			elseif key==Enum.KeyCode.Down or key==Enum.KeyCode.Up then
 				local nextIndex=cursor+(key==Enum.KeyCode.Down and 1 or -1)
 				if nextIndex<1 then nextIndex=#filtered elseif nextIndex>#filtered then nextIndex=1 end
 				selectIndex(nextIndex,true)
@@ -2619,6 +3129,7 @@ function Group:Input(opts)
 	end
 	local c=control(self,row,opts,draw,normalize)
 	c.TextBox=input
+	c.validate=opts.Validate
 	function c:SetPlaceholder(s) input.PlaceholderText=s return self end
 	function c:SetError(msg) status(msg) return self end
 	function c:Focus()
@@ -2709,8 +3220,9 @@ function Group:Colors(opts)
 end
 
 function Page:Actions(list)
-	local parent=self:Custom(44)
+	local parent,item=self:Custom(44)
 	local result={}
+	item.actions=result
 	for i,opts in ipairs(list) do
 		local primary=opts.Primary
 		local width=opts.Width or (primary and 136 or 122)
@@ -2728,11 +3240,13 @@ function Page:Actions(list)
 			hover(b,.45)
 		end
 		b.Activated:Connect(opts.Activated)
+		if opts.Searchable==false then b:SetAttribute("Searchable",false) end
+		b:SetAttribute("SearchTerms",type(opts.Keywords)=="table" and table.concat(opts.Keywords," ") or opts.Keywords or "")
 		table.insert(result,b)
 	end
 	return result
 end
 
-UI.Version="1.2.0"
+UI.Version="1.3.0"
 UI.Icon=icon
 return UI

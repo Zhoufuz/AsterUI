@@ -1,4 +1,4 @@
-# Aster UI 1.2 使用手册
+# Aster UI 1.3 使用手册
 
 打开 `AsterDemo.rbxl`，在 Studio 点击 Play，默认进入第 1 页“外观”。第 6 页可试用多选下拉框与搜索，第 7 页可编辑通知，第 8 页可微调 RGB，第 9 页可拖动区间滑块。第 3 页演示按键，第 4 页演示弹窗，第 5 页演示分体按钮和嵌套菜单。点击标题栏里的数字打开全部 12 个标签。
 
@@ -28,6 +28,27 @@ nextTab:Group("外观", "window"):Slider({
     Changed = function(v) win:SetGlass(v / 100) end,
 })
 ```
+
+## 快速查找
+
+点窗口标题栏的放大镜。输入“颜色”可找到主题色和调色控件，输入“图像 相机”这样的多词查询时，结果需同时包含各关键词。按上下键移动，按回车或点击一行定位到目标。定位会展开折叠分组并滚动到该控件，不会执行查到的按钮操作。空白查询优先显示最近访问的 5 个目标，记录只保留在当前窗口。
+
+```lua
+group:Toggle({
+    Label = "背景虚化", Flag = "blur",
+    Keywords = {"模糊", "景深", "blur"},
+})
+group:Keybind({
+    Label = "快速查找", Flag = "searchKey",
+    Activated = function() win:OpenSearch() end,
+})
+local hits = win:Find("景深")
+if hits[1] then win:Reveal(hits[1]) end
+```
+
+- `win:OpenSearch("初始文字")` 打开查找弹窗，已有其他模态弹窗时不打开。`win:Find(query)` 返回包含 Page、Group、Frame、Label 和 Icon 的结果列表。对标签和页脚操作，Group 为空。
+- 搜索范围包括标签名称、分组标题、控件标签、Flag 和 Keywords，不检索文本框中的草稿或值。用 `Keywords` 传单个字符串或数组。控件、页脚动作或分组可设置 `Searchable=false`。已隐藏的控件会从结果中移除。
+- 第 3 页可以设置查找快捷键，默认未绑定。第 12 页“窗口不透明度”使用可搜索的长列表，修改后与第 1 页的滑块同步。
 
 ## 按键
 
@@ -140,6 +161,8 @@ channels:SetOptions({"队伍", "公会", "全部"})
 - `group:Dropdown({Multi=true, ...})` 和 `group:MultiSelect({...})` 都可创建多选下拉框。设置 `MaxSelected` 限制最多选中几项。搜索后“全选”和“取消全选”只操作当前匹配项。达到上限时停止添加。“清空”作用于整个草稿，点击“确定”才提交。
 - 收起时最多显示两个标签，剩余数量显示在标签后。点击标签文字展开菜单，点击叉号立即移除这一项。调用 `:ToggleOption(name)` 可切换单项，成功返回 true，达到上限或名称无效时返回 false。`:Clear()` 立即清空已提交的选项。
 
+超过 32 项的下拉列表会复用可见行及附近几行。可用方向键逐项移动，PageUp、PageDown 逐屏移动。搜索、全选和已选项仍按完整数据处理。自定义脚本请调用控件的公共方法，不要依赖某个选项的 GUI 实例一直存在。
+
 ## 数值与开关
 
 ```lua
@@ -200,15 +223,36 @@ local picker = group:ColorPicker({
 | `MultiSelect` | 默认值、返回值都是数组。带搜索，点击确定才提交。单选下拉和多选均支持 SetOptions。 |
 | `Input` | 字符串，失焦提交。支持单行、多行、计数、清空、草稿与校验。 |
 | `Colors`、`ColorPicker` | 返回 Color3。前者提供一组色板，后者支持 HSV 拖动、RGB、HEX、试色与最近用色。 |
+| `Summary` | 带图标色块的摘要行。指定 Label、Text、Color、Icon，后续用 `:Set(title, description, color)` 更新。 |
 | `Value`、`Paragraph`、`Divider` | Value 返回 TextLabel，直接更新 Text。Paragraph 用 Set 更新正文。Divider 直接传分隔文字。 |
 
 除特别说明外，组件挂在 Group 上，传入包含 `Label` 的参数表。值控件用 `Default` 初始化，用 `Changed=function(value, previous) ... end` 接收变化。支持 `:Get()`、`:Set(v)`、`:Set(v,true)` 静默设置、`:Reset()`、`:SetVisible(bool)`、`:SetEnabled(bool)`。初始值不会触发 Changed。
 
-## 配置与清理
+## 配置、预设与清理
 
-给需要记录的值控件设置唯一的字符串 Flag。用 `win:GetControl(flag)` 获取控件，`win:ExportConfig()` 导出 JSON，`win:ImportConfig(json)` 校验再导入，返回成功标志和数量或错误原因。仅处理匹配的 Flag。选色保存为 #RRGGBB。输入数据只留在本地，演示未接入服务器存储。
+第 10 页左侧有三个会话内预设位置，保存主题色、窗口透明度、窗口投影、背景色调、模糊强度和背景虚化。覆盖已有预设前会请求确认。右侧可以导出和导入当前窗口中带 Flag 的设置。导出的文本不包含三个预设槽本身。示例没有连接服务器存储，跨会话需要把文本保存在本地。
 
-在 Demo 的预设页，三个本地位置只保存当前运行的外观。展开“配置文本”可手动导出和导入更多带 Flag 的值，包括快捷键。换项目时带走 AsterUI 模块即可。调用 `win:Destroy()` 删除窗口、通知和输入连接。
+```lua
+win:ConfigDialog("Export") -- 选中后复制
+-- 从另一个按钮调用 win:ConfigDialog("Import")
+local pretty = win:ExportConfig(true)
+local ok, changes, matched = win:PreviewConfig(pretty)
+if ok then
+    print("匹配项", matched, "改变项", #changes)
+    for _, change in ipairs(changes) do
+        print(change.Page, change.Label, change.Before, change.After)
+    end
+else
+    warn(changes)
+end
+```
+
+- 给需要导出的控件设置唯一的字符串 Flag。用 `win:GetControl(flag)` 获取对应控件。代码调用 `win:ExportConfig()` 返回紧凑 JSON，传 true 返回分行文本。颜色使用 #RRGGBB，多选和区间滑块使用数组。
+- `win:PreviewConfig(json)` 检查类型、值范围、输入校验与快捷键冲突，返回是否成功、更改数组和匹配数。每项包含 Flag、Page、Label、Before、After。无效时返回 false 和错误原因。未知字段会被忽略，没有匹配字段时报错。自定义 Validate 应只负责检查值。
+- `win:ImportConfig(json, silent)` 直接应用通过检查的配置。若希望先让玩家核对差异，可用 `win:ConfigDialog("Import", {Text=json, Applied=function(n) print(n) end})`。检查后可返回原稿继续编辑，确认后才写入。
+- `win:UndoConfig()`、`win:RedoConfig()` 分别撤销和重做配置导入。两者都支持传 true 静默执行。用 `win:ConfigHistory()` 获取可撤销和重做的次数。最多保留 15 次有实际改动的导入。后续手动编辑了同一字段时，撤销或重做会返回 false 并保留当前值。其他字段的编辑不受影响。新导入会清除旧的重做记录。
+- `win:Prompt` 可传 `AutoFocus=true` 自动定位到输入框。默认按钮的非危险操作可按回车提交，`SubmitOnEnter=false` 关闭此行为。自定义按钮请用弹窗的 `:Activate(id)` 触发。禁用、忙碌、隐藏或已关闭的弹窗操作会返回 false。
+- 换项目时只需复制 AsterUI 模块。用 `win:Destroy()` 删除窗口、通知和相关连接。
 
 ## 回归测试
 
@@ -220,4 +264,4 @@ local run = require(r.AsterTests)
 print("通过检查数", run(require(r.AsterUI)))
 ```
 
-v1.2 预期返回 327。涵盖标签导航、通知队列、按键绑定、弹窗、配置和表单状态。模块仅供测试，游戏接入时只需复制 AsterUI。
+v1.3 预期返回 380。涵盖标签导航、通知队列、按键绑定、弹窗、配置和表单状态。模块仅供测试，游戏接入时只需复制 AsterUI。

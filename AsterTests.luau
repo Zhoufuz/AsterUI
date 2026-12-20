@@ -1,4 +1,4 @@
--- Aster UI v1.2 | Client-only tests. See README for setup.
+-- Aster UI v1.3 | Client-only tests. See README for setup.
 -- Each case creates and destroys a temporary window in PlayerGui.
 return function(lib)
 	local passed=0
@@ -364,6 +364,150 @@ return function(lib)
 		demo:SetMotion(false)
 		toggle:Set(false)
 		check(toggle.Frame.Toggle.Switch.Knob.Position.X.Scale==0,"reduced motion")
+	end)
+
+	-- Search only metadata and reveal an offscreen, collapsed result.
+	run({Name="AsterFindQA",DisplayOrder=2},function(demo)
+		local first=demo:Tab("常规")
+		local page=demo:Tab("图像")
+		local group=first:Group("名称","type")
+		group:Input({Label="昵称",Default="绝密草稿"})
+		local noise=group:Toggle({Label="隐藏选项",Visible=false})
+		group:Input({Label="私密选项",Searchable=false})
+		local fillers=page:Group("面板","window")
+		for i=1,17 do fillers:Value({Label="示例 "..i}) end
+		page:Group("第二列","stack")
+		local folded=page:Group("画质","sliders",{Collapsible=true,Collapsed=true})
+		local c=folded:Toggle({Label="景深",Keywords={"depth","相机"},Flag="doF"})
+		local button=folded:Button({Label="恢复画质"})
+		page:Actions({{Label="完成操作",Activated=function() end}})
+		task.wait(.05)
+		check(#demo:Find("绝密草稿")==0,"private input indexed")
+		check(#demo:Find("私密选项")==0 and #demo:Find("隐藏选项")==0,"hidden items indexed")
+		noise:SetVisible(true)
+		check(#demo:Find("隐藏选项")==1,"unhidden row")
+		check(#demo:Find("图像 相机")==1,"keyword search")
+		check(demo:Find("DEPTH")[1].Frame==c.Frame,"case-insensitive")
+		check(demo:Find("dof")[1].Frame==c.Frame,"flag search")
+		check(demo:Find("图像")[1].Page==page,"page exact rank")
+		check(demo:Find("完成操作")[1].Page==page,"footer search")
+		button:SetLabel("重置画质")
+		check(#demo:Find("恢复画质")==0 and #demo:Find("重置画质")==1,"dynamic label")
+		c:SetLabel("景深效果")
+		local window=demo:OpenSearch("景深效果")
+		task.wait(.08)
+		check(window and window.body.Results.Result1.Title.Text=="景深效果","initial query")
+		window.field.Text="没有此项"
+		task.wait(.06)
+		check(window.body.Results.Empty.Visible,"empty search")
+		local hit=demo:Find("反复搜索")
+		check(#hit==0,"no match")
+		check(demo:Reveal(demo:Find("景深")[1]),"reveal")
+		task.wait(.1)
+		check(window.closed and not folded.collapsed and demo.current==page,"route and expand")
+		local dy=c.Frame.AbsolutePosition.Y-page.body.AbsolutePosition.Y
+		check(dy>=-2 and dy+c.Frame.AbsoluteSize.Y<=page.body.AbsoluteWindowSize.Y+2,"reveal scroll")
+		check(demo:Find("")[1].Frame==c.Frame,"visit history")
+		demo:SetMinimized(true)
+		check(not demo.searchButton.Visible,"compact header")
+		demo:OpenSearch()
+		check(not demo.mini and demo.searchButton.Visible,"search restores")
+	end)
+
+	-- The number of GUI instances must not grow with a long option list.
+	run({Name="AsterPoolQA",DisplayOrder=2},function(demo)
+		local group=demo:Tab("列表"):Group("选择")
+		local data={}
+		for i=1,1000 do data[i]=string.format("项目 %04d",i) end
+		local single=group:Dropdown({Label="单选",Options=data,Default=data[962]})
+		local multi=group:MultiSelect({Label="多选",Options=data,Default={data[3],data[998]}})
+		task.wait(.08)
+		single:Open()
+		local menu=demo.popup.Dock.Menu
+		local list=menu.Options
+		task.wait(.08)
+		check(#list:GetChildren()<=12,"pool capacity")
+		check(list:FindFirstChild("Option962") and list.Option962.Tick.Visible,"initial view")
+		list.CanvasPosition=Vector2.new(0,list.AbsoluteCanvasSize.Y)
+		task.wait(.08)
+		check(list:FindFirstChild("Option1000") and list.Option1000.Title.Text==data[1000],"last row")
+		check(not list.Option1000.Tick.Visible,"stale selection")
+		local search=menu.SearchSurface.Search
+		search.Text="0962"
+		task.wait(.05)
+		check(list.Option962.Tick.Visible and list.Option962.Visible,"search selection")
+		search.Text="x"
+		task.wait(.05)
+		check(list.Empty.Visible,"empty virtual list")
+		search.Text=""
+		task.wait(.06)
+		check(not list.Empty.Visible and list.Option962.Visible,"unfilter")
+		single:Close()
+		multi:Open()
+		list=demo.popup.Dock.Menu.Options
+		task.wait(.06)
+		check(list.Option3.Tick.Icon.Visible,"first selection")
+		list.CanvasPosition=Vector2.new(0,list.AbsoluteCanvasSize.Y)
+		task.wait(.06)
+		check(list.Option998.Tick.Icon.Visible and not list.Option999.Tick.Icon.Visible,"scroll preserves")
+		check(#list:GetDescendants()<220,"bounded elements")
+		multi:SetOptions({"A","B"})
+		check(#multi:Get()==0 and not multi:IsOpen(),"update open list")
+	end)
+
+	-- Validate drafts before applying. Preserve unrelated edits across undo/redo.
+	run({Name="AsterTransferQA",DisplayOrder=2},function(demo)
+		local g=demo:Tab("配置"):Group("内容")
+		local count=0
+		local sw=g:Toggle({Label="消息",Flag="on",Changed=function() count+=1 end})
+		local n=g:Slider({Label="时长",Flag="seconds",Default=5})
+		local a=g:Keybind({Label="动作一",Flag="a",Default="K"})
+		local b=g:Keybind({Label="动作二",Flag="b",Default="J"})
+		local title=g:Input({Label="名称",Flag="title",Default="初始",Validate=function(v) return v~="" end})
+		local update='{"a":"J","b":"K","on":true,"title":"初始","extra":7}'
+		local ok,parts,matches=demo:PreviewConfig(update)
+		check(ok and #parts==3 and matches==4,"preview counts")
+		check(not sw:Get() and count==0 and a:Get()=="K","preview isolation")
+		check(not demo:PreviewConfig('{"a":"J"}'),"conflicting preview")
+		check(not demo:PreviewConfig('{"title":""}'),"input validator")
+		check(not demo:PreviewConfig('{"noMatch":true}'),"unknown settings")
+		check(not demo:ImportConfig('{"on":true,"seconds":"abc"}') and not sw:Get(),"bad payload mutation")
+		check(demo:ConfigHistory()==0 and not demo:UndoConfig(),"empty history")
+		local json=demo:ExportConfig(true)
+		check(json:find("\n") and demo:PreviewConfig(json),"formatted json")
+		local editor=demo:ConfigDialog("Import",{Text=update})
+		check(not editor:Activate("Review") and #demo.layers==2 and not sw:Get(),"review first")
+		local review=demo.layers[2]
+		check(review.body.Change1.Before.Text=="关闭","diff")
+		check(not editor:Activate("Cancel"),"hidden layer cannot act")
+		review:Activate("Back")
+		check(not editor.closed and editor.field.Text==update,"draft retained")
+		editor:Activate("Review")
+		demo.layers[2]:Activate("Apply")
+		check(editor.closed and sw:Get() and count==1,"import")
+		check(a:Get()=="J" and b:Get()=="K","key swap")
+		n:Set(42)
+		check(demo:UndoConfig() and not sw:Get() and n:Get()==42,"unrelated edits")
+		check(a:Get()=="K" and b:Get()=="J" and count==2,"undo key swap")
+		local undo,redo=demo:ConfigHistory()
+		check(undo==0 and redo==1,"history")
+		check(demo:RedoConfig(true) and count==2 and sw:Get(),"silent redo")
+		sw:Set(false)
+		check(not demo:UndoConfig() and a:Get()=="J","later edit protected")
+		sw:Set(true)
+		demo:UndoConfig()
+		demo:ImportConfig('{"title":"新名称"}')
+		check(not demo:RedoConfig() and title:Get()=="新名称","redo invalidation")
+		for i=1,18 do demo:ImportConfig('{"seconds":'..i..'}') end
+		check(demo:ConfigHistory()==15,"history bound")
+		local export=demo:ConfigDialog("Export")
+		check(export.field.Text==demo:ExportConfig(true),"export dialog")
+		export:Activate("Done")
+		local submitted
+		local prompt=demo:Prompt({Title="名称",Validate=function(v) return v~="" end,Confirmed=function(v) submitted=v end})
+		check(not prompt:Activate("Confirm") and not prompt.closed,"invalid stays open")
+		prompt.field.Text="Aster"
+		check(prompt:Activate("Confirm") and submitted=="Aster","submit")
 	end)
 
 	return passed

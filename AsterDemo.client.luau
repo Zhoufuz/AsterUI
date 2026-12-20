@@ -1,4 +1,4 @@
--- Aster UI 1.2 · LocalScript in StarterPlayerScripts
+-- Aster UI 1.3 · LocalScript in StarterPlayerScripts
 local UI=require(game:GetService("ReplicatedStorage"):WaitForChild("AsterUI"))
 local StarterGui=game:GetService("StarterGui")
 local GuiService=game:GetService("GuiService")
@@ -50,15 +50,15 @@ applyTone("晨雾")
 
 -- Each group becomes one column. Values can be read with Get and updated with Set.
 local panel=look:Group("窗口样式","window")
-local color=panel:ColorPicker({Label="主题色",Flag="accent",Presets=palette,Default=palette[1],Changed=function(c) win:SetAccent(c) end})
-local opacity=panel:Slider({Label="不透明度",Ticks=5,Flag="opacity",Min=35,Max=100,Default=78,Unit="%",Changed=function(n) win:SetGlass(n/100) end})
+local color=panel:ColorPicker({Label="主题色",Keywords={"颜色","配色","color","theme","主题"},Flag="accent",Presets=palette,Default=palette[1],Changed=function(c) win:SetAccent(c) end})
+local opacity=panel:Slider({Label="不透明度",Keywords={"透明度","opacity"},Ticks=5,Flag="opacity",Min=35,Max=100,Default=78,Unit="%",Changed=function(n) win:SetGlass(n/100) end})
 local shadow=panel:Toggle({Label="窗口投影",Flag="shadow",Default=true,Changed=function(v) win:SetShadow(v) end})
 
 local effects=look:Group("背景效果","stack")
 local tint=effects:Dropdown({Label="背景色调",Flag="tone",Colors=tone,Options={"晨雾","暖沙","暮蓝","原色"},Changed=applyTone})
 local enabled
 local frost=effects:Slider({Label="模糊强度",Ticks=5,Flag="strength",Default=50,Unit="%",Changed=function(n) blur.Size=enabled:Get() and n*.4 or 0 end})
-enabled=effects:Toggle({Label="背景虚化",Flag="blur",Default=true,Changed=function(v) blur.Size=v and frost:Get()*.4 or 0 end})
+enabled=effects:Toggle({Label="背景虚化",Keywords={"模糊","blur"},Flag="blur",Default=true,Changed=function(v) blur.Size=v and frost:Get()*.4 or 0 end})
 local controls={color,opacity,shadow,tint,frost,enabled}
 local function snapshot()
 	local state={}
@@ -74,16 +74,24 @@ local records={}
 local slot,input,status,updateInfo
 local function readSlot()
 	local record=records[slot:Get()]
-	status.Text=record and "已保存" or "空白"
 	input:Set(record and record.name or "",true)
 	updateInfo()
 end
 local function save()
+	local key=slot:Get()
 	local name=input:Get():match("^%s*(.-)%s*$")
-	if name=="" then name=slot:Get() end
-	records[slot:Get()]={name=name,values=snapshot()}
-	readSlot()
-	win:Notify({Title="预设已保存",Message=slot:Get().."，本次运行有效。"})
+	if name=="" then name=key end
+	local values=snapshot()
+	local function commit()
+		records[key]={name=name,values=values}
+		readSlot()
+		win:Notify({Title="预设已保存",Message=key.."，本次运行有效。"})
+	end
+	local old=records[key]
+	if old then
+		win:Confirm({Title="覆盖已有预设？",Icon="bookmark",ConfirmText="覆盖保存",
+			Message=key.." 中的「"..old.name.."」将替换为「"..name.."」。",Confirmed=commit})
+	else commit() end
 end
 look:Actions({
 	{Label="恢复默认",Icon="reset",Activated=function() restore(original) win:Notify("外观已恢复默认") end},
@@ -114,12 +122,12 @@ end
 
 local notices=notifications:Group("通知样式","message")
 local kind=notices:Dropdown({Label="消息类型",Options=names,Colors=statusColors,Icons=statusIcons})
-local timeout=notices:Slider({Label="停留时长",Min=1,Max=10,Default=4,Unit=" s",Changed=function(n) win.duration=n end})
-local badge=notices:Toggle({Label="状态图标",Default=true,Changed=function(v) win.noticeIcons=v end})
+local timeout=notices:Slider({Flag="duration",Label="停留时长",Min=1,Max=10,Default=4,Unit=" s",Changed=function(n) win.duration=n end})
+local badge=notices:Toggle({Label="状态图标",Flag="noticeIcons",Default=true,Changed=function(v) win.noticeIcons=v end})
 local content=notifications:Group("消息内容","sliders")
 local heading=content:Input({Label="标题",Placeholder="使用示例标题",MaxLength=14})
 local body=content:Input({Label="正文",Placeholder="使用示例正文",MaxLength=32})
-local placement=content:Dropdown({Label="弹出位置",Options={"顶部","底部"},Icons=placementIcons,Changed=function(s) win:SetNotificationPosition(s=="底部") end})
+local placement=content:Dropdown({Flag="placement",Label="弹出位置",Options={"顶部","底部"},Icons=placementIcons,Changed=function(s) win:SetNotificationPosition(s=="底部") end})
 local function send()
 	local i=table.find(names,kind:Get())
 	win:Notify({
@@ -143,13 +151,13 @@ local toggleKey=keys:Keybind({Id="WindowKey",Flag="windowKey",Label="显示或�
 local effectKey=keys:Keybind({Id="FrostKey",Flag="frostKey",Label="切换背景虚化",Target=enabled})
 local noticeKey=keys:Keybind({Id="NoticeKey",Flag="noticeKey",Label="发送通知",Activated=send})
 local shortcuts=behavior:Group("操作偏好","sliders")
-local drag=shortcuts:Toggle({Label="拖动窗口",Default=true,Changed=function(v) win.detector.Enabled=v end})
-local motion=shortcuts:Toggle({Label="过渡动画",Default=true,Changed=function(v) win:SetMotion(v) end})
-shortcuts:Paragraph({Label="点击键位后按键",Text="再次点击取消，按 Backspace 或 Delete 清空。",Height=78})
+local drag=shortcuts:Toggle({Flag="canDrag",Label="拖动窗口",Default=true,Changed=function(v) win.detector.Enabled=v end})
+local motion=shortcuts:Toggle({Flag="motion",Label="过渡动画",Default=true,Changed=function(v) win:SetMotion(v) end})
+local searchKey=shortcuts:Keybind({Id="SearchKey",Flag="searchKey",Label="快速查找",Activated=function() win:OpenSearch() end})
 behavior:Actions({
 	{Label="清空绑定",Icon="reset",Activated=function()
-		win:Confirm({Title="清空全部绑定？",Message="三个快捷键都会恢复为 None。仍可点击浮动图标打开窗口。",
-			Danger=true,ConfirmText="清空",Confirmed=function() toggleKey:Clear() effectKey:Clear() noticeKey:Clear() end})
+		win:Confirm({Title="清空全部绑定？",Message="四个快捷键都会恢复为 None。仍可点击浮动图标打开窗口。",
+			Danger=true,ConfirmText="清空",Confirmed=function() toggleKey:Clear() effectKey:Clear() noticeKey:Clear() searchKey:Clear() end})
 	end},
 	{Label="窗口居中",Icon="focus",Primary=true,Activated=function() win:Center() end},
 })
@@ -160,7 +168,7 @@ local function confirmReset()
 end
 
 local function rename()
-	win:Prompt({Title="命名预设",Icon="bookmark",Message="为当前配置取一个名称，保存在 "..slot:Get().."。",Default=input:Get(),
+	win:Prompt({Title="命名预设",AutoFocus=true,Icon="bookmark",Message="为当前配置取一个名称，保存在 "..slot:Get().."。",Default=input:Get(),
 		Placeholder="输入 1 至 10 个字符",ConfirmText="保存",Validate=function(s)
 			return s:match("%S")~=nil and utf8.len(s)<=10,"名称不能为空，最多输入 10 个字符。"
 		end,Confirmed=function(v) input:Set(v) save() end})
@@ -227,13 +235,16 @@ buttons:Actions({
 })
 
 local options=choices:Group("多选与搜索","stack")
-local multiple=options:MultiSelect({Label="通知类型",Options=names,Colors=statusColors,Icons=statusIcons,Default={names[1],names[2]},Flag="chosenTypes"})
+local multiple=options:MultiSelect({Label="通知类型",Keywords={"多选","multiselect"},Options=names,Colors=statusColors,Icons=statusIcons,Default={names[1],names[2]},Flag="chosenTypes"})
 local target=options:Dropdown({Label="直达标签",Search=true,SearchPlaceholder="搜索 12 个标签",Options=tabs,Default=tabs[12]})
 local position=options:Segmented({Label="弹出位置",Options={"顶部","底部"},Changed=function(v) placement:Set(v) end})
-choices.onSelect=function() position:Set(placement:Get(),true) end
 local radiogroup=choices:Group("单选与复选","check")
 local radio=radiogroup:Radio({Label="消息时长",Options={"短暂","标准","延长"},Default="标准"})
 local symbols=radiogroup:Checkbox({Label="显示状态图标",Default=true,Changed=function(v) badge:Set(v) end})
+choices.onSelect=function()
+	position:Set(placement:Get(),true)
+	symbols:Set(badge:Get(),true)
+end
 choices:Actions({
 	{Label="跳转标签",Icon="right",Activated=function() win:SelectTab(table.find(tabs,target:Get())) end},
 	{Label="发送选中",Icon="message",Primary=true,Activated=function()
@@ -319,18 +330,36 @@ ranges:Actions({
 })
 
 local area=profiles:Group("本地预设","bookmark")
-slot=area:Dropdown({Label="存储位置",Options={"预设 01","预设 02","预设 03"},Changed=readSlot})
+slot=area:Segmented({Label="存储位置",Options={"预设 01","预设 02","预设 03"},Changed=readSlot})
 input=area:Input({Label="预设名称",Placeholder="输入名称",MaxLength=10})
-status=area:Value({Label="当前状态"})
-local info=profiles:Group("预设详情","stack")
-local colorName=info:Value({Label="主题色"})
-local styleName=info:Value({Label="背景色调"})
-info:Value({Label="有效期",Text="本次运行"})
+status=area:Summary({Label="空白预设",Icon="bookmark"})
+local info=profiles:Group("配置管理","stack")
+info:Button({Id="Export",Label="导出配置",Keywords={"JSON","复制"},Variant="Secondary",
+	Activated=function() win:ConfigDialog("Export") end})
+info:Button({Id="Import",Label="导入配置",Keywords={"JSON","粘贴"},Activated=function()
+	win:ConfigDialog("Import",{Applied=function() updateInfo() end})
+end})
+local function history(redo)
+	local ok,why
+	if redo then ok,why=win:RedoConfig() else ok,why=win:UndoConfig() end
+	updateInfo()
+	win:Notify({Type=ok and "success" or "warning",Message=ok and (redo and "已重做导入。" or "已撤销导入。") or why})
+end
+local undo=info:Button({Id="History",Label="撤销导入",Keywords={"重做","历史"},Variant="Ghost",Activated=function() history(false) end,
+	Secondary={Label="重做",Variant="Ghost",Activated=function() history(true) end}})
 updateInfo=function()
 	local record=records[slot:Get()]
-	local values=record and record.values
-	colorName.Text=values and "#"..values[1]:ToHex():upper() or "未保存"
-	styleName.Text=values and values[4] or "未保存"
+	if record then
+		local v=record.values
+		status:Set(record.name,"#"..v[1]:ToHex():upper().."   /   "..v[2].."%   /   "..v[4],v[1])
+	else
+		status:Set("空白预设","本次运行内可用",hex("91A6AA"))
+	end
+	local back,forward=win:ConfigHistory()
+	for _,pair in ipairs({{undo.Frame.Main,back},{undo.Frame.Secondary,forward}}) do
+		pair[1].Interactable=pair[2]>0
+		pair[1].Caption.TextTransparency=pair[2]>0 and 0 or .48
+	end
 end
 profiles.onSelect=updateInfo
 readSlot()
@@ -344,17 +373,6 @@ profiles:Actions({
 		win:Notify("已载入 "..item.name)
 	end},
 })
-
-local transfer=profiles:Group("配置文本","stack",{Collapsible=true,Collapsed=true})
-transfer:Paragraph({Label="跨会话使用",Text="导出后自行保存文本。导入会更新主题、按键和已标记选项。"})
-transfer:Button({Label="导出配置",Activated=function()
-	win:Prompt({Title="导出配置",Message="选中文本并复制到本地保存。",Default=win:ExportConfig(),ConfirmText="完成"})
-end,Secondary={Label="导入",Activated=function()
-	win:Prompt({Title="导入配置",Message="粘贴先前导出的配置文本。",ConfirmText="导入",Validate=function(s)
-		local ok=win:ImportConfig(s)
-		return ok,"内容无效或按键冲突，请检查配置。"
-	end,Confirmed=function() win:Notify("已导入配置。") end})
-end}})
 
 local batch=combo:Group("通知队列","stack")
 local state=values(combo,"队列状态",{"显示中","等待中","合计"})
@@ -382,11 +400,17 @@ combo:Actions({
 
 local summary=values(overview,"标签总览",{"当前标签","首个标签","末尾标签"})
 summary[1].Text="12 / 12" summary[2].Text=tabs[1] summary[3].Text=tabs[12]
-local stats=values(overview,"当前外观",{"主题色","窗口不透明度","背景色调"})
+local stats=overview:Group("当前外观","sliders")
+local themeValue=stats:Value({Label="主题色"})
+local percentages={}
+for i=35,100 do table.insert(percentages,i.."%") end
+local percent=stats:Dropdown({Label="窗口不透明度",Options=percentages,Search=true,SearchPlaceholder="搜索 35 到 100",
+	Changed=function(s) opacity:Set(tonumber(s:match("%d+"))) end})
+local toneValue=stats:Value({Label="背景色调"})
 overview.onSelect=function()
-	stats[1].Text="#"..color:Get():ToHex():upper()
-	stats[2].Text=opacity:Get().."%"
-	stats[3].Text=tint:Get()
+	themeValue.Text="#"..color:Get():ToHex():upper()
+	percent:Set(opacity:Get().."%",true)
+	toneValue.Text=tint:Get()
 end
 overview:Actions({
 	{Label="回到首页",Icon="left",Activated=function() look:Select() end},
