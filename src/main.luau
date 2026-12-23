@@ -1,4 +1,4 @@
--- Aster UI · v1.8.0 · Client ModuleScript
+-- Aster UI · v1.9.0 · Client ModuleScript
 -- In Roblox Studio, require ReplicatedStorage.AsterUI from a LocalScript.
 local TweenService = game:GetService("TweenService")
 local Players = game:GetService("Players")
@@ -9,9 +9,9 @@ local rgb, hex = Color3.fromRGB, Color3.fromHex
 local u, px, pct = UDim2.new, UDim2.fromOffset, UDim2.fromScale
 local center = Vector2.new(.5, .5)
 local full = pct(1,1)
-local ink, muted, subtle = hex("222C2F"),hex("4B585C"),hex("5F6D73")
-local glass,line,trackColor = hex("F1F8F8"),hex("B2C0C2"),hex("D1DDDD")
-local defaultAccent=hex("467B76")
+local ink, muted, subtle = hex("101B39"),hex("334664"),hex("526583")
+local glass,line,trackColor = hex("F2F6FF"),hex("ADBDDC"),hex("D8E1F5")
+local defaultAccent=hex("2155F5")
 local white, black = rgb(255,255,255), rgb(0,0,0)
 local regular, medium, bold = Enum.Font.BuilderSans, Enum.Font.BuilderSansMedium, Enum.Font.BuilderSansBold
 local typeSize={brand=30,heading=24,tab=19,label=18,value=16,detail=15}
@@ -144,6 +144,17 @@ end
 
 -- Small line icons in local 24 by 24 coordinates. No image IDs or HTTP calls.
 local paths = {
+	panel={{3,4,21,4,21,20,3,20,3,4},{9,4,9,20},{16,9,13,12,16,15}},
+	pin={{8,4,16,4,15,10,19,14,5,14,9,10,8,4},{12,14,12,21}},
+	grip={{8,6,1.3},{16,6,1.3},{8,12,1.3},{16,12,1.3},{8,18,1.3},{16,18,1.3}},
+	compass={{12,12,9.5},{16,8,13.5,13.5,8,16,10.5,10.5,16,8}},
+	bell={{4,17,6,14,6,10,7,6,10,4,14,4,17,6,18,10,18,14,20,17,4,17},{10,20,12,21,14,20}},
+	grid={{3,3,10,3,10,10,3,10,3,3},{14,3,21,3,21,10,14,10,14,3},{3,14,10,14,10,21,3,21,3,14},{14,14,21,14,21,21,14,21,14,14}},
+	eye={{2,12,5,8,9,6,15,6,19,8,22,12,19,16,15,18,9,18,5,16,2,12},{12,12,3}},
+	list={{4,5,1},{4,12,1},{4,19,1},{9,5,21,5},{9,12,21,12},{9,19,21,19}},
+	spark={{12,2,15,9,22,12,15,15,12,22,9,15,2,12,9,9,12,2}},
+	chart={{3,3,3,21,21,21},{7,15,12,9,16,12,21,4}},
+	sound={{3,9,7,9,12,5,12,19,7,15,3,15,3,9},{16,9,17,12,16,15},{19,6,21,10,21,14,19,18}},
 	cube={{12,2,21,7,21,17,12,22,3,17,3,7,12,2},{3,7,12,12,21,7},{12,12,12,22}},
 	person={{12,7.5,4},{4,21,4,19,6,16,9,15,15,15,18,16,20,19,20,21}},
 	clock={{12,12,9},{12,6,12,12,16,14}},
@@ -190,6 +201,12 @@ local function segment(p,x,y,x2,y2,weight,c)
 end
 
 local function icon(p,id,pos,sz,c)
+	local image=(type(id)=="number" or (type(id)=="string" and id:match("^%d+$"))) and "rbxassetid://"..tostring(id) or id
+	if type(image)=="string" and image:match("^rbxassetid://%d+$") then
+		local label=new("ImageLabel",p,{Name="Icon",AnchorPoint=center,Position=pos,Size=px(sz,sz),
+			BackgroundTransparency=1,Image=image,ScaleType=Enum.ScaleType.Fit})
+		return label,function() end
+	end
 	local root = box(p,"Icon",pos,px(sz,sz))
 	root.AnchorPoint = center
 	local k = sz/24
@@ -281,6 +298,8 @@ function Window:_position(offset)
 end
 
 function Window:_dismissPopup()
+	self:_stopTabGesture(false)
+	self:_hideTabHint()
 	if self.holding then self.holding:Cancel() end
 	self:CancelListening()
 	local close=self.popupCleanup
@@ -353,10 +372,10 @@ end
 -- The queue belongs to the window, but lives outside the draggable frame.
 -- Only visible entries spend their timeout. Each handle can also be closed manually.
 local kinds={
-	success={hex("367A65"),"check","成功"},
-	info={hex("4C709B"),"info","提示"},
-	warning={hex("9C6C2C"),"alert","提醒"},
-	error={hex("A85756"),"close","错误"},
+	success={hex("008659"),"check","成功"},
+	info={hex("1952E7"),"info","提示"},
+	warning={hex("B85100"),"alert","提醒"},
+	error={hex("D92D4B"),"close","错误"},
 }
 
 local function unmount(item)
@@ -517,7 +536,7 @@ function Window:SetNotificationPosition(bottom)
 	self:_placeNotices()
 end
 
--- @studio Navigation Window,Page,plain,captionWidth,move,px,pct,u,full,center,box,button,text,icon,new,stroke,scroll,hover,readable,ink,muted,subtle,glass,line,white,bold,medium
+-- @studio Navigation Window,Page,plain,captionWidth,move,px,pct,u,full,center,box,button,text,icon,new,stroke,scroll,hover,readable,ink,muted,subtle,glass,line,white,bold,medium,corner,typeSize
 local TabGroup={}
 TabGroup.__index=TabGroup
 
@@ -532,11 +551,12 @@ function Window:TabGroup(title)
 	end
 	local group=newGroup(self,title)
 	table.insert(self.tabGroups,group)
+	self.groupNames[title]=group
 	return group
 end
 
-function TabGroup:Tab(title)
-	return self.window:Tab(title,self)
+function TabGroup:Tab(title,opts)
+	return self.window:Tab(title,self,opts)
 end
 
 function TabGroup:Select()
@@ -552,27 +572,592 @@ function Window:_tabGroup(group)
 	return group
 end
 
--- Page numbers stay global. Moving a tab only changes the local navigation order.
-function Page:SetTabGroup(group)
-	local win=self.window
-	group=win:_tabGroup(group)
-	local old=self.tabGroup
-	if old==group then return self end
-	table.remove(old.pages,table.find(old.pages,self))
-	if old.last==self then old.last=nil end
+local inputService=game:GetService("UserInputService")
+local frames=game:GetService("RunService")
+local function ordered(group,all)
+	if group.isPins then return table.clone(group.pages) end
+	local pages={}
+	for _,p in ipairs(group.pages) do
+		if all or not p.pinned then table.insert(pages,p) end
+	end
+	table.sort(pages,function(a,b)
+		local i,j=a.options.Order or a.index,b.options.Order or b.index
+		if i==j then return a.index<b.index end
+		return i<j
+	end)
+	return pages
+end
+
+local function sections(win)
+	local groups={win.pins}
+	for _,group in ipairs(win.tabGroups) do table.insert(groups,group) end
+	table.insert(groups,win.ungrouped)
+	return groups
+end
+
+local function stripPages(win,group)
+	local pages=table.clone(win.pins.pages)
+	for _,p in ipairs(ordered(group)) do table.insert(pages,p) end
+	return pages
+end
+
+local function changeGroup(page,group)
+	local old=page.tabGroup
+	if old==group then return end
+	table.remove(old.pages,table.find(old.pages,page))
+	if old.last==page then old.last=nil end
 	local i=#group.pages+1
-	while i>1 and group.pages[i-1].index>self.index do i-=1 end
-	table.insert(group.pages,i,self)
-	self.tabGroup=group
-	if self==win.current then group.last=self end
-	win:_dismissPopup()
-	win:_layoutTabs()
+	while i>1 and group.pages[i-1].index>page.index do i-=1 end
+	table.insert(group.pages,i,page)
+	page.tabGroup=group
+	if page.window.current==page then group.last=page end
+end
+
+local function pin(page,on,at)
+	local list=page.window.pins.pages
+	local old=table.find(list,page)
+	if old then table.remove(list,old) end
+	page.pinned=on
+	if on then table.insert(list,math.clamp(at or #list+1,1,#list+1),page) end
+end
+
+function Window:_tabsChanged(why,page)
+	self:_dismissPopup()
+	self:_layoutTabs(true)
+	if self.navigation.Changed then self.navigation.Changed(why,page) end
+end
+
+function Window:SetSidebarCollapsed(on)
+	if self.navigation.Collapsed==(on==true) then return self end
+	self:_dismissPopup()
+	self.navigation.Collapsed=on==true
+	self:_layout()
+	if self.sidebar and self.speed>0 then
+		local target=self.deck.Position
+		local dir=(self.navigation.Position=="Right" and -1 or 1)*(on and 1 or -1)
+		self.deck.Position=target+px(12*dir,0)
+		move(self.deck,self.speed,{Position=target})
+	end
+	if self.navigation.Changed then self.navigation.Changed("Collapsed") end
 	return self
 end
 
-function Window:_initTabs()
+function Window:IsSidebarCollapsed() return self.navigation.Collapsed end
+function Page:IsPinned() return self.pinned==true end
+
+function Page:SetPinned(on)
+	if self:IsPinned()==(on==true) then return self end
+	local win=self.window
+	pin(self,on==true)
+	local target=self.pinned and win.pins or self.tabGroup
+	target.folded=false
+	win:_tabsChanged("Pinned",self)
+	if self.pinned then
+		win.pins.last=self
+		if #win.pins.pages==1 then move(win.nav,win.speed,{CanvasPosition=Vector2.zero})
+		else win:_revealTab(self,win.speed) end
+	elseif self==win.current then win:_revealCurrent(win.speed) end
+	return self
+end
+
+function Page:SetTabGroup(group)
+	local win=self.window
+	group=win:_tabGroup(group)
+	if self.tabGroup==group then return self end
+	changeGroup(self,group)
+	if self==win.current then group.folded=false end
+	win:_tabsChanged("Group",self)
+	return self
+end
+
+-- Reorder within the displayed list. Pins retain their position in the home group.
+local function relocate(page,group,at)
+	local win=page.window
+	if group.isPins then
+		pin(page,true,at)
+	else
+		if page.pinned then pin(page,false) end
+		changeGroup(page,group)
+		local all=ordered(group,true)
+		table.remove(all,table.find(all,page))
+		local index,visible=#all+1,0
+		for i,p in ipairs(all) do
+			if not p.pinned then
+				visible+=1
+				if visible==at then index=i break end
+			end
+		end
+		table.insert(all,index,page)
+		for i,p in ipairs(all) do p.options.Order=i end
+	end
+	group.folded=false
+	win:_tabsChanged("Move",page)
+end
+
+function Page:MoveTo(index)
+	local group=self.pinned and self.window.pins or self.tabGroup
+	local pages=ordered(group)
+	local to=math.clamp(math.floor(index),1,#pages)
+	if pages[to]~=self then
+		relocate(self,group,to)
+		self.window:_revealTab(self,self.window.speed)
+	end
+	return self
+end
+
+local function tabData(page)
+	local o=page.options
+	return {Title=page.title,Icon=o.Icon or false,Badge=o.Badge and tostring(o.Badge) or false,
+		Accent=o.Accent and o.Accent:ToHex() or false,Order=o.Order or false,
+		Group=page.tabGroup==page.window.ungrouped and "" or page.tabGroup.title}
+end
+
+local function equalLayout(a,b)
+	if type(a)~="table" or type(b)~="table" then return a==b end
+	for k,v in pairs(a) do if not equalLayout(v,b[k]) then return false end end
+	for k in pairs(b) do if a[k]==nil then return false end end
+	return true
+end
+
+function Window:GetTabLayout()
+	local data={Collapsed=self.navigation.Collapsed,Pages={},Pins={}}
+	for _,page in ipairs(self.pages) do
+		local live=tabData(page)
+		if not equalLayout(live,page.original) then data.Pages[page.tabId]=live end
+	end
+	for _,page in ipairs(self.pins.pages) do table.insert(data.Pins,page.tabId) end
+	return data
+end
+
+local function validateLayout(win,data)
+	assert(type(data)=="table" and type(data.Collapsed)=="boolean" and type(data.Pages)=="table" and type(data.Pins)=="table","Invalid tab layout")
+	local seen={}
+	for k,id in pairs(data.Pins) do
+		assert(type(k)=="number" and k%1==0 and k>=1 and k<=#data.Pins and win.byTabId[id] and not seen[id],"Invalid pin")
+		seen[id]=true
+	end
+	for id,v in pairs(data.Pages) do
+		assert(win.byTabId[id] and type(v)=="table" and type(v.Title)=="string" and plain(v.Title):find("%S"))
+		assert(v.Icon==false or type(v.Icon)=="string" or type(v.Icon)=="number")
+		assert(v.Badge==false or type(v.Badge)=="string")
+		assert(v.Accent==false or (type(v.Accent)=="string" and v.Accent:match("^%x%x%x%x%x%x$")))
+		assert(v.Order==false or (type(v.Order)=="number" and math.abs(v.Order)<math.huge))
+		assert(v.Group=="" or win.groupNames[v.Group],"Unknown tab group")
+	end
+	return data
+end
+
+function Window:SetTabLayout(data)
+	validateLayout(self,data)
+	self:_dismissPopup()
+	self.navigation.Collapsed=data.Collapsed
+	table.clear(self.pins.pages)
+	for _,page in ipairs(self.pages) do
+		local v=data.Pages[page.tabId] or page.original
+		local group=self.groupNames[v.Group] or self.ungrouped
+		changeGroup(page,group)
+		page.pinned=false
+		page:Configure({Title=v.Title,Icon=v.Icon,Badge=v.Badge,Order=v.Order,Accent=v.Accent and Color3.fromHex(v.Accent)},true)
+	end
+	for _,id in ipairs(data.Pins) do pin(self.byTabId[id],true) end
+	for _,g in ipairs(sections(self)) do g.folded=false end
+	self:_layout()
+	if self.navigation.Changed then self.navigation.Changed("Layout") end
+	return self
+end
+
+function Window:ResetTabLayout()
+	return self:SetTabLayout(self.initialLayout)
+end
+
+function Window:_bindTabLayout(flag)
+	self.initialLayout={Collapsed=self.navigation.Collapsed,Pages={},Pins={}}
+	if not flag then return end
+	assert(type(flag)=="string" and #flag>0 and not self.flags[flag],"Invalid tab layout flag")
+	local setting={layoutLabel="标签布局",default=self.initialLayout,tabLayout=true,equals=equalLayout}
+	local win=self
+	function setting:Get() return win:GetTabLayout() end
+	function setting:_normalize(data) return validateLayout(win,data) end
+	function setting:Set(data) win:SetTabLayout(data) end
+	self.flags[flag]=setting
+	table.insert(self.flagOrder,flag)
+end
+
+-- Changes in the editor are only applied on Save.
+local function editIconText(id)
+	if not id then return "" end
+	local name=tostring(id)
+	return name:match("^rbxassetid://(%d+)$") or name:match("^%d+$") or ""
+end
+
+function Page:Edit()
+	local win=self.window
+	if win.dead or #win.layers>0 or not win.navigation.Editable then return end
+	win:_dismiss()
+	local o=self.options
+	local glyph=o.Icon or false
+	local title,badge,asset,color,validation
+	return win:Dialog({Title="编辑标签",Icon="edit",Width=460,ContentHeight=258,ConfirmText="保存",
+		Render=function(body)
+			validation=text(body,"NameLabel","显示名称",px(5,0),u(.66,0,0,23),15,muted,bold)
+			text(body,"BadgeLabel","角标",u(.66,4,0,0),u(.34,-5,0,23),15,muted,bold)
+			title=win:_tabField(body,"TitleInput",px(4,26),u(.66,-10,0,39),self.title,"标签名称")
+			badge=win:_tabField(body,"BadgeInput",u(.66,3,0,26),u(.34,-9,0,39),o.Badge and tostring(o.Badge) or "","无")
+			text(body,"GlyphLabel","图标",px(5,77),u(.42,-5,0,27),15,muted,bold)
+			asset=win:_tabField(body,"ImageId",u(.42,1,0,74),u(.58,-7,0,32),editIconText(glyph),"或输入图片 ID")
+			local choices={"star","window","grid","compass","bell","cube","palette","spark","key","eye","chart","sliders","list","person","sound","stack","bookmark",false}
+			if glyph and editIconText(glyph)=="" and not table.find(choices,glyph) then choices[1]=glyph end
+			local icons={}
+			local function paintIcons()
+				for _,part in ipairs(icons) do
+					local on=part.id==glyph and asset.Text==""
+					part.b.BackgroundColor3=on and win.accent or white
+					part.tint(on and readable(win.accent) or muted)
+				end
+			end
+			for i,id in ipairs(choices) do
+				local b=button(body,"Icon"..i,u((i-1)%9/9,3,0,111+math.floor((i-1)/9)*37),u(1/9,-6,0,33),white,9)
+				local _,tint=icon(b,id or "minus",pct(.5,.5),18,muted)
+				table.insert(icons,{b=b,id=id,tint=tint})
+				b.Activated:Connect(function() glyph=id asset.Text="" paintIcons() end)
+			end
+			if editIconText(glyph)~="" then glyph=false end
+			asset:GetPropertyChangedSignal("Text"):Connect(paintIcons)
+			paintIcons()
+			text(body,"ColorLabel","强调色",px(5,188),u(.42,-5,0,27),15,muted,bold)
+			color=win:_tabField(body,"Hex",u(.42,1,0,185),u(.58,-7,0,32),o.Accent and "#"..o.Accent:ToHex():upper() or "","跟随主题或输入 HEX")
+			local colors={false,"235DF3","7047EB","AE35C5","DA2766","DC4232","C55708","008263","087CBD"}
+			local checks={}
+			local function paintColors()
+				local hex=color.Text:upper():gsub("^#","")
+				for i,check in ipairs(checks) do check.Visible=i~=1 and colors[i]==hex end
+			end
+			for i,code in ipairs(colors) do
+				local c=code and Color3.fromHex(code) or white
+				local b=button(body,"Swatch"..i,u((i-1)/9,4,0,222),u(1/9,-8,0,32),c,10)
+				checks[i]=icon(b,"check",pct(.5,.5),17,readable(c))
+				if i==1 then
+					local reset=icon(b,"reset",pct(.5,.5),16,win.accent)
+					reset.Name="Inherit"
+					stroke(b,line,.35)
+				end
+				b.Activated:Connect(function() color.Text=code and "#"..code or "" end)
+			end
+			color:GetPropertyChangedSignal("Text"):Connect(paintColors)
+			for _,field in ipairs({title,asset,color}) do
+				field:GetPropertyChangedSignal("Text"):Connect(function()
+					validation.Text,validation.TextColor3="显示名称",muted
+				end)
+			end
+			paintColors()
+		end,
+		Confirmed=function()
+			local function errorAt(message,field)
+				validation.Text,validation.TextColor3=message,Color3.fromHex("BD203F")
+				field:CaptureFocus()
+				return false
+			end
+			local id=asset.Text:match("^%s*(.-)%s*$"):gsub("^rbxassetid://","")
+			local code=color.Text:match("^%s*(.-)%s*$"):gsub("^#","")
+			if not plain(title.Text):find("%S") then return errorAt("请输入标签名称",title) end
+			if id~="" and (not id:match("^%d+$") or #id>20 or tonumber(id)==0) then return errorAt("请输入有效的图片 ID",asset) end
+			if code~="" and not code:match("^%x%x%x%x%x%x$") then return errorAt("请输入六位色值",color) end
+			self:Configure({Title=title.Text,Badge=badge.Text~="" and badge.Text or false,
+				Icon=id~="" and "rbxassetid://"..id or glyph,Accent=code~="" and Color3.fromHex(code) or false})
+		end})
+end
+
+function Window:_chooseTabGroup(page)
+	local items={}
+	for _,g in ipairs(sections(self)) do
+		if g.isPins then continue end
+		local current=g==page.tabGroup
+		table.insert(items,{Label=g.title,Icon=current and "check" or "stack",Disabled=current,
+			Activated=function()
+				page:SetTabGroup(g)
+				if page==self.current then self:_revealCurrent(self.speed) end
+			end})
+	end
+	self:Menu({Title="移至分组",Icon="stack",Items=items})
+end
+
+function Window:_tabMenu(page)
+	if self.dead or self.mini or #self.layers>0 then return end
+	self:_dismiss()
+	local o=self.navigation
+	local items={}
+	local function add(id,name,symbol,fn,disabled)
+		table.insert(items,{id=id,name=name,symbol=symbol,fn=fn,disabled=disabled})
+	end
+	if o.Pinnable then
+		add("Pin",page.pinned and "取消置顶" or "置顶标签","pin",function() page:SetPinned(not page.pinned) end)
+	end
+	if o.Editable then add("Edit","编辑名称、图标和颜色","edit",function() page:Edit() end) end
+	if o.Reorderable then
+		if #self.tabGroups>0 then add("MoveGroup","移至分组","stack",function() self:_chooseTabGroup(page) end) end
+		local pages=ordered(page.pinned and self.pins or page.tabGroup)
+		local i=table.find(pages,page)
+		add("Earlier","向前移动","left",function() page:MoveTo(i-1) end,i==1)
+		add("Later","向后移动","right",function() page:MoveTo(i+1) end,i==#pages)
+	end
+	if #items==0 then return end
+	local shield=button(self.safe,"TabMenu",px(0,0),full,ink)
+	self.popup=shield
+	shield.BackgroundTransparency,shield.ZIndex=.92,24
+	shield.Activated:Connect(function() self:_dismissPopup() end)
+	local height=46+43*#items
+	local scale=math.min(self.scale.Scale,self.safe.AbsoluteSize.Y/(height+16))
+	local bounds=self.safe.AbsoluteSize/scale
+	local width=math.min(246,bounds.X-16)
+	local origin=(page.nav.AbsolutePosition-self.safe.AbsolutePosition)/scale
+	local extent=page.nav.AbsoluteSize/scale
+	local x=origin.X+extent.X/2-width/2
+	local y=origin.Y+extent.Y+5
+	if self.sidebar then
+		x=self.navigation.Position=="Right" and origin.X-width-8 or origin.X+extent.X+8
+		y=origin.Y
+	elseif y+height>bounds.Y then y=origin.Y-height-5 end
+	x=math.clamp(x,8,math.max(8,bounds.X-width-8))
+	y=math.clamp(y,8,math.max(8,bounds.Y-height-8))
+	local menu=box(shield,"Panel",px(x*scale,y*scale),px(width,height),glass,16)
+	menu.Active=true
+	new("UIScale",menu,{Scale=scale})
+	stroke(menu,white,.12,1.3)
+	text(menu,"Title",page.title,px(16,0),u(1,-30,0,40),16,ink,bold)
+	for i,item in ipairs(items) do
+		local b=button(menu,item.id,px(7,40+(i-1)*43),u(1,-14,0,40),white,10)
+		local c=item.disabled and line or muted
+		icon(b,item.symbol,u(0,22,.5,0),18,item.disabled and line or self.accent)
+		text(b,"Label",item.name,px(42,0),u(1,-50,1,0),16,c,medium)
+		b.Interactable=not item.disabled
+		if not item.disabled then
+			hover(b,.5)
+			b.Activated:Connect(function()
+				if self.popup~=shield then return end
+				self:_dismissPopup()
+				item.fn()
+			end)
+		end
+	end
+end
+
+function Window:_hideTabHint()
+	self.hintPage=nil
+	if self.tabHint then self.tabHint.Visible=false end
+end
+
+function Window:_showTabHint(page)
+	if not self.iconRail or not self.navigation.Tooltips or inputService.PreferredInput==Enum.PreferredInput.Touch then return end
+	self.hintPage=page
+	task.delay(.14,function()
+		if self.dead or self.hintPage~=page or self.tabGesture or self.popup or #self.layers>0 or not self.iconRail then return end
+		local b=page.nav
+		local scale=self.scale.Scale
+		local bounds=self.safe.AbsoluteSize/scale
+		local pos=(b.AbsolutePosition-self.safe.AbsolutePosition)/scale
+		local size=b.AbsoluteSize/scale
+		local label=(self.grouped and plain(page.tabGroup.title).."  /  " or "")..plain(page.title)
+		if page.pinned then label="置顶  ·  "..label end
+		local w=math.min(300,captionWidth(label,16)+28)
+		local x=self.navigation.Position=="Right" and pos.X-w-12 or pos.X+size.X+12
+		local tip=self.tabHint
+		tip.Size=px(w,36)
+		tip.Position=px(math.clamp(x,4,bounds.X-w-4)*scale,(pos.Y+size.Y/2-18)*scale)
+		tip.UIScale.Scale=scale
+		tip.Title.Text=label
+		tip.Visible=true
+	end)
+end
+
+-- A tap selects, a swipe scrolls. Touch reorder only starts after a stationary hold.
+function Window:_stopTabGesture(commit)
+	local g=self.tabGesture
+	if not g then return end
+	self.tabGesture=nil
+	for _,signal in ipairs(g.signals) do signal:Disconnect() end
+	if g.ghost then g.ghost:Destroy() end
+	if g.marker then g.marker:Destroy() end
+	if self.dead then return end
+	if g.armed then self.nav.ScrollingEnabled=g.scrolling end
+	if g.armed or g.moved then
+		self.suppressTab=g.input
+		task.defer(function() if self.suppressTab==g.input then self.suppressTab=nil end end)
+		self.skipClick=g.page
+		task.delay(.15,function() if self.skipClick==g.page then self.skipClick=nil end end)
+	end
+	if not commit then return end
+	if g.drag and g.target then
+		local bucket=g.page.pinned and self.pins or g.page.tabGroup
+		local old=table.find(ordered(bucket),g.page)
+		if g.target~=bucket or old~=g.slot then
+			relocate(g.page,g.target,g.slot)
+			if g.page==self.current then self:_revealCurrent(self.speed) end
+		end
+	elseif g.touch and g.armed and not g.moved then
+		self:_tabMenu(g.page)
+	end
+end
+
+function Window:_dragTab(g,dt)
+	local nav=self.nav
+	local scale=self.scale.Scale
+	local pos=g.point-nav.AbsolutePosition
+	local bounds=nav.AbsoluteWindowSize
+	local vertical=self.sidebar
+	local axis=vertical and pos.Y or pos.X
+	local length=vertical and bounds.Y or bounds.X
+	local width=vertical and bounds.X or bounds.Y
+	local across=vertical and pos.X or pos.Y
+	local inside=across>=-24 and across<=width+24 and axis>=-24 and axis<=length+24
+	local localPoint=g.point-self.safe.AbsolutePosition
+	local space=self.safe.AbsoluteSize
+	g.ghost.Position=px(math.clamp(localPoint.X-76*scale,4,space.X-156*scale),math.clamp(localPoint.Y-(g.touch and 62 or 48)*scale,4,space.Y-42*scale))
+	g.target=nil
+	g.marker.Visible=false
+	if not inside or not g.drag then return end
+	local edge=math.min(30,length*.19)
+	local speed=math.clamp((axis-(length-edge))/edge,0,1)-math.clamp((edge-axis)/edge,0,1)
+	if speed~=0 and dt>0 then
+		local scroll=vertical and nav.CanvasPosition.Y or nav.CanvasPosition.X
+		local total=vertical and nav.AbsoluteCanvasSize.Y or nav.AbsoluteCanvasSize.X
+		scroll=math.clamp(scroll+speed*dt*460,0,math.max(0,total-length))
+		nav.CanvasPosition=vertical and Vector2.new(0,scroll) or Vector2.new(scroll,0)
+	end
+	local point=(axis+(vertical and nav.CanvasPosition.Y or nav.CanvasPosition.X))/scale
+	local hit,dist
+	for _,p in ipairs(self.pages) do
+		if not p.nav.Visible then continue end
+		local b=p.nav
+		local mid=vertical and b.Position.Y.Offset+b.Size.Y.Offset/2 or b.Position.X.Offset+b.Size.X.Offset/2
+		local d=math.abs(point-mid)
+		if not dist or d<dist then hit,dist=p,d end
+	end
+	if not hit then return end
+	local group=hit.pinned and self.pins or hit.tabGroup
+	local source=g.page.pinned and self.pins or g.page.tabGroup
+	if group.isPins~=source.isPins and (group.isPins or source.isPins) and not self.navigation.Pinnable then return end
+	local b=hit.nav
+	local start=vertical and b.Position.Y.Offset or b.Position.X.Offset
+	local step=vertical and b.Size.Y.Offset or b.Size.X.Offset
+	local after=point>start+step/2
+	local pages=ordered(group)
+	local i=table.find(pages,hit)
+	local from=table.find(pages,g.page)
+	if from and math.abs(point-start-step/2)<step*.25 then after=i>from end
+	local slot=i+(after and 1 or 0)
+	if from and from<slot then slot-=1 end
+	g.target,g.slot=group,slot
+	local anchor=after and start+step+1 or start-2
+	g.marker.Position=vertical and px(5,anchor) or px(anchor,4)
+	g.marker.Size=vertical and u(1,-12,0,3) or u(0,3,1,-8)
+	g.marker.Visible=true
+	if group~=source then
+		g.ghost.Title.Text=group.isPins and "置顶标签" or "移到 "..plain(group.title)
+	else g.ghost.Title.Text=plain(g.page.title) end
+end
+
+function Window:_startTabGesture(page,input)
+	local kind=input.UserInputType
+	if kind==Enum.UserInputType.MouseButton2 then self:_tabMenu(page) return end
+	local touch=kind==Enum.UserInputType.Touch
+	if not touch and kind~=Enum.UserInputType.MouseButton1 then return end
+	if self.tabGesture or self.dead or self.popup or #self.layers>0 then return end
+	self:_hideTabHint()
+	self.skipClick=nil
+	if not self.navigation.Reorderable and not (touch and (self.navigation.Editable or self.navigation.Pinnable)) then return end
+	local pos=Vector2.new(input.Position.X,input.Position.Y)
+	local g={input=input,page=page,touch=touch,start=pos,point=pos,signals={}}
+	self.tabGesture=g
+	local function connect(signal,fn) table.insert(g.signals,signal:Connect(fn)) end
+	local function arm()
+		if self.tabGesture~=g or self.dead or g.armed then return end
+		g.armed=true
+		g.scrolling=self.nav.ScrollingEnabled
+		self.nav.ScrollingEnabled=false
+		move(self.nav,0,{CanvasPosition=self.nav.CanvasPosition})
+		local ghost=box(self.safe,"TabDrag",px(0,0),px(152,38),ink,12)
+		ghost.ZIndex=41
+		new("UIScale",ghost,{Scale=self.scale.Scale})
+		icon(ghost,"grip",px(18,19),16,white)
+		local title=text(ghost,"Title",plain(page.title),px(34,0),u(1,-39,1,0),16,white,bold)
+		title.RichText=false
+		g.ghost=ghost
+		g.marker=box(self.nav,"DropMarker",px(0,0),px(0,0),self.accent,2)
+		g.marker.ZIndex=5
+		connect(frames.RenderStepped,function(dt)
+			if self.tabGesture==g then self:_dragTab(g,dt) end
+		end)
+		self:_dragTab(g,0)
+	end
+	if touch then task.delay(.38,arm) end
+	local function update(io)
+		g.point=Vector2.new(io.Position.X,io.Position.Y)
+		if (g.point-g.start).Magnitude<(touch and 10 or 6) then return end
+		g.moved=true
+		if touch and not g.armed then self:_stopTabGesture(false) return end
+		if not self.navigation.Reorderable then return end
+		g.drag=true
+		arm()
+		self:_dragTab(g,0)
+	end
+	connect(inputService.InputChanged,function(io)
+		if (touch and input==io) or (not touch and io.UserInputType==Enum.UserInputType.MouseMovement) then update(io) end
+	end)
+	connect(inputService.InputEnded,function(io)
+		if (touch and input==io) or (not touch and io.UserInputType==kind) then
+			if g.drag then update(io) end
+			self:_stopTabGesture(io.UserInputState~=Enum.UserInputState.Cancel)
+		end
+	end)
+	connect(inputService.InputBegan,function(io)
+		if io.KeyCode==Enum.KeyCode.Escape or (io.UserInputType==Enum.UserInputType.Touch and io~=input) then self:_stopTabGesture(false) end
+	end)
+	connect(inputService.WindowFocusReleased,function() self:_stopTabGesture(false) end)
+end
+
+local function navOptions(previous,opts)
+	local value=table.clone(previous or {Position="Auto",Style="Solid",Height=40,Width=177,Radius=11,Gap=4,FontSize=18,IconSize=19,Icons=true,Badges=true,
+		Collapsed=false,CompactWidth=56,Tooltips=true,Reorderable=true,Pinnable=true,Editable=true})
+	for k,v in pairs(opts or {}) do value[k]=v end
+	assert(table.find({"Auto","Top","Left","Right","Bottom"},value.Position),"Invalid navigation position")
+	assert(table.find({"Solid","Soft","Line"},value.Style),"Invalid tab style")
+	value.Height=math.clamp(value.Height,34,56)
+	value.CompactWidth=math.clamp(value.CompactWidth,52,80)
+	value.Gap=math.clamp(value.Gap,0,12)
+	value.Width=math.clamp(value.Width,146,264)
+	value.Radius=math.clamp(value.Radius,0,value.Height/2)
+	value.FontSize=math.clamp(value.FontSize,14,22)
+	value.IconSize=math.clamp(value.IconSize,14,24)
+	return value
+end
+
+function Window:_initTabs(config)
+	self.navigation=navOptions(nil,config)
 	self.tabGroups={}
 	self.ungrouped=newGroup(self,"未分组")
+	self.pins=newGroup(self,"置顶")
+	self.pins.isPins=true
+	self.byTabId,self.groupNames={},{}
+	self:_bindTabLayout(self.navigation.LayoutFlag)
+	local toggle=button(self.title,"ToggleSidebar",u(0,134,.5,-18),px(36,36),white,11)
+	toggle.BackgroundTransparency,toggle.ZIndex=.42,3
+	self.sidebarToggle=toggle
+	hover(toggle,.04)
+	icon(toggle,"panel",pct(.5,.5),20,muted)
+	toggle.Activated:Connect(function() self:SetSidebarCollapsed(not self.navigation.Collapsed) end)
+	local tip=box(self.safe,"TabHint",px(0,0),px(0,36),ink,10)
+	tip.Visible,tip.ZIndex=false,35
+	new("UIScale",tip,{Scale=1})
+	text(tip,"Title","",px(10,0),u(1,-20,1,0),16,white,medium,Enum.TextXAlignment.Center).RichText=false
+	self.tabHint=tip
+	self.nav:GetPropertyChangedSignal("CanvasPosition"):Connect(function() self:_hideTabHint() end)
+
+	local overview=button(self.title,"Overview",px(0,0),px(0,36),white,10)
+	self.overview=overview
+	overview.Visible,overview.BackgroundTransparency,overview.ZIndex=false,1,3
+	icon(overview,"down",u(1,-13,.5,0),16,muted)
+	hover(overview,.7)
+	overview.Activated:Connect(function() self:ShowTabs() end)
 	local b=self.allTabs
 	local stack,tint=icon(b,"stack",u(0,19,.5,0),18,muted)
 	stack.Name="Stack"
@@ -580,29 +1165,226 @@ function Window:_initTabs()
 	self:_bind(function(c) tint(c:Lerp(ink,.3)) end)
 end
 
-function Window:_stepTab(delta)
-	if not self.current then return end
-	local pages=self.current.tabGroup.pages
-	local i=table.find(pages,self.current)
-	pages[(i-1+delta)%#pages+1]:Select()
+function Window:SetNavigation(opts)
+	self:_stopTabGesture(false)
+	self.navigation=navOptions(self.navigation,opts)
+	self:_layout()
+	return self
 end
 
--- Navigation keeps a compact segmented control for a few tabs. Larger
--- sets have previous/next buttons, native touch scrolling and a page picker.
+function Window:_navSpace(size)
+	local pos=self.navigation.Position
+	local wants=pos=="Left" or pos=="Right" or (pos=="Auto" and #self.pages>=14 and size.X>=880)
+	return wants and size.X>=756 and size.Y>=320
+end
+
+local function tabColor(page)
+	return page.options.Accent or page.window.accent
+end
+
+function Window:_styleTab(page)
+	local o=self.navigation
+	local b=page.nav
+	local size=b.Size.X.Offset
+	local badge=b.Badge
+	local glyph=page.glyph
+	b.Label.Visible=not self.iconRail
+	b.Pin.Visible=page.pinned and not self.sidebar
+	b.Fallback.Visible=self.iconRail and not glyph
+	if self.iconRail then
+		if glyph then
+			glyph.Visible=true
+			glyph.Position=pct(.5,.5)
+			local size=math.clamp(o.IconSize+2,18,math.min(o.Height-8,o.CompactWidth-20))
+			if glyph:IsA("Frame") then glyph.Scale.Scale=size/20 else glyph.Size=px(size,size) end
+		end
+		b.Badge.Visible=false
+		b.UICorner.CornerRadius=UDim.new(0,math.min(o.Radius,12))
+		page.paint(true)
+		return
+	end
+	local badgeWidth=o.Badges and badge.Text~="" and math.clamp(captionWidth(badge.Text,13)+14,22,54) or 0
+	local iconWidth=glyph and o.Icons and o.IconSize+7 or 0
+	if size-iconWidth-badgeWidth<math.min(captionWidth(page.title,o.FontSize),52)+17 then badgeWidth=0 end
+	local pinWidth=b.Pin.Visible and 16 or 0
+	if pinWidth>0 then badgeWidth=0 end
+	local space=pinWidth+(badgeWidth>0 and badgeWidth+7 or 0)
+	local desired=captionWidth(page.title,o.FontSize)
+	local left=self.sidebar and 12 or math.max(6,math.floor((size-desired-iconWidth-space)/2))
+	local right=self.sidebar and 10 or left
+	local width=math.max(1,size-left-right-iconWidth-space)
+	if glyph then
+		glyph.Visible=iconWidth>0
+		if glyph:IsA("Frame") then glyph.Scale.Scale=o.IconSize/20 else glyph.Size=px(o.IconSize,o.IconSize) end
+		glyph.Position=u(0,left+o.IconSize/2,.5,0)
+	end
+	b.Badge.Visible=badgeWidth>0
+	b.Pin.Position=u(1,-right-6,.5,0)
+	b.Badge.Position=u(1,-right-badgeWidth,.5,-10)
+	b.Badge.Size=px(badgeWidth,20)
+	b.Label.TextXAlignment=self.sidebar and Enum.TextXAlignment.Left or Enum.TextXAlignment.Center
+	b.Label.Position=px(left+iconWidth,0)
+	b.Label.Size=u(0,width,1,0)
+	b.Label.TextSize=o.FontSize
+	b.UICorner.CornerRadius=UDim.new(0,o.Radius)
+	page.paint(true)
+end
+
+function Page:Configure(changes,quiet)
+	local opts=table.clone(self.options)
+	for k,v in pairs(changes) do opts[k]=v end
+	assert(type(opts.Title)=="string" and plain(opts.Title):find("%S"),"Tab title required")
+	assert(not opts.Accent or typeof(opts.Accent)=="Color3","Expected Color3 accent")
+	assert(not opts.Order or type(opts.Order)=="number","Expected numeric tab order")
+	self.title=opts.Title
+	self.options=opts
+	local b=self.nav
+	b.Label.Text=self.title
+	b.Badge.Text=opts.Badge and tostring(opts.Badge) or ""
+	if changes.Icon~=nil or not self.ready then
+		if self.glyph then self.glyph:Destroy() end
+		self.glyph,self.tint=nil,nil
+		if opts.Icon then
+			self.glyph,self.tint=icon(b,opts.Icon,pct(0,.5),20,muted)
+			if self.glyph:IsA("Frame") then
+				new("UIScale",self.glyph,{Name="Scale",Scale=1})
+			end
+		end
+	end
+	if self.ready and not quiet then
+		if changes.Pinned~=nil then self:SetPinned(changes.Pinned) end
+		self.window:_tabsChanged("Edit",self)
+	end
+	return self
+end
+
+function Page:SetIcon(v) return self:Configure({Icon=v or false}) end
+function Page:SetBadge(v) return self:Configure({Badge=v or false}) end
+function Page:SetTitle(v) return self:Configure({Title=v}) end
+function Page:SetOrder(v) return self:Configure({Order=v or false}) end
+
+function Window:Tab(title,group,opts)
+	if type(title)=="table" then
+		opts=title
+		title,group=opts.Title,group or opts.Group
+	elseif type(group)=="table" and getmetatable(group)~=TabGroup then
+		opts=group
+		group=opts.Group
+	end
+	group=self:_tabGroup(group)
+	local page=setmetatable({window=self,tabGroup=group,items={},width=696,index=#self.pages+1,options={Title=title}},Page)
+	page.tabId=opts and opts.Id or tostring(page.index)
+	assert(type(page.tabId)=="string" and page.tabId~="" and not self.byTabId[page.tabId],"Duplicate or invalid tab Id")
+	page.body=scroll(self.deck,"Page"..page.index)
+	page.body.Visible=false
+	local b=button(self.nav,"Tab"..page.index,px(0,0),px(100,36),white,12)
+	page.nav=b
+	b.BackgroundTransparency=1
+	local lbl=text(b,"Label",title,px(0,0),full,typeSize.tab,muted,medium,Enum.TextXAlignment.Center)
+	local badge=text(b,"Badge","",px(0,0),px(0,20),13,ink,bold,Enum.TextXAlignment.Center)
+	badge.BackgroundTransparency=0
+	corner(badge,7)
+	local fallback,fallbackTint=icon(b,"window",pct(.5,.5),20,muted)
+	fallback.Name,fallback.Visible="Fallback",false
+	local marker,pinTint=icon(b,"pin",pct(.5,.5),14,muted)
+	marker.Name,marker.Visible,marker.Rotation="Pin",false,28
+	local over=false
+	local function paint(instant)
+		local selected=self.current==page
+		local color=tabColor(page)
+		local on=selected and self.navigation.Style=="Solid"
+		local fg=on and readable(color) or (selected and color:Lerp(ink,.25) or muted)
+		local t=instant==true and 0 or self.speed
+		move(lbl,t,{TextColor3=fg})
+		lbl.Font=selected and bold or medium
+		move(b,t,{BackgroundTransparency=not selected and over and .42 or 1})
+		if page.tint then page.tint(fg) end
+		if fallback.Visible then fallbackTint(fg) end
+		if marker.Visible then pinTint(fg) end
+		badge.BackgroundColor3=on and white or color:Lerp(white,.87)
+		badge.TextColor3=color:Lerp(ink,.26)
+	end
+	page.paint=paint
+	page:Configure(opts or {})
+	page.ready=true
+	self.byTabId[page.tabId]=page
+	page.original=tabData(page)
+	if page.options.Pinned then
+		pin(page,true)
+		table.insert(self.initialLayout.Pins,page.tabId)
+	end
+	b.MouseEnter:Connect(function() over=true paint() self:_showTabHint(page) end)
+	b.MouseLeave:Connect(function() over=false paint() if self.hintPage==page then self:_hideTabHint() end end)
+	b.InputBegan:Connect(function(input) self:_startTabGesture(page,input) end)
+	b.Activated:Connect(function(input)
+		local g=self.tabGesture
+		if self.skipClick==page or (input and input==self.suppressTab) or (g and (g.armed or g.moved)) or self.popup then return end
+		page:Select()
+	end)
+	table.insert(self.pages,page)
+	table.insert(group.pages,page)
+	self:_bind(paint)
+	self:_layout()
+	if not self.current then page:Select() end
+	return page
+end
+
+function Window:_selection(t)
+	local page=self.current
+	if not page then return end
+	local b=page.nav
+	self.thumb.Visible=b.Visible and not self.mini
+	local o=self.navigation
+	local pos,size=b.Position,b.Size
+	local color=tabColor(page)
+	if o.Style=="Line" then
+		if self.sidebar then
+			pos+=px(0,6)
+			size=px(4,o.Height-12)
+		else
+			pos+=px(6,o.Height-3)
+			size=px(math.max(1,size.X.Offset-12),3)
+		end
+	elseif o.Style=="Soft" then color=color:Lerp(white,.82) end
+	self.thumb.UICorner.CornerRadius=UDim.new(0,o.Style=="Line" and 2 or o.Radius)
+	move(self.thumb,t,{Position=pos,Size=size,BackgroundColor3=color})
+end
+
 function Window:_revealCurrent(duration)
-	if self.mini or not self.current or not self.tabWidth then return end
+	if self.mini or not self.current or not self.tabWidth or self.arrangingTabs then return end
 	local t=duration or 0
-	self.thumb.Visible=true
-	move(self.thumb,t,{Position=self.current.nav.Position,Size=self.current.nav.Size})
-	local width=self.nav.AbsoluteWindowSize.X
-	if width<1 then return end
-	local slot=self.tabWidth*self.scale.Scale
-	local pages=self.current.tabGroup.pages
-	local index=table.find(pages,self.current)
-	local first=math.clamp(index-1-math.floor((self.visibleCount-1)/2),0,
-		math.max(0,#pages-self.visibleCount))
-	local x=math.min(first*slot,math.max(0,self.nav.AbsoluteCanvasSize.X-width))
-	move(self.nav,t,{CanvasPosition=Vector2.new(math.round(x),0)})
+	self:_selection(t)
+	self:_revealTab(self.current,t)
+end
+
+function Window:_revealTab(page,t)
+	if self.mini or not self.tabWidth then return end
+	local b=page.nav
+	if not b.Visible then return end
+	local nav=self.nav
+	local scale=self.scale.Scale
+	if self.sidebar then
+		local height=nav.AbsoluteWindowSize.Y
+		local at=b.Position.Y.Offset*scale
+		local to=nav.CanvasPosition.Y
+		if at<to then to=at-38*scale
+		elseif at+b.Size.Y.Offset*scale>to+height then to=at+(b.Size.Y.Offset+6)*scale-height end
+		move(nav,t,{CanvasPosition=Vector2.new(0,math.clamp(to,0,math.max(0,nav.AbsoluteCanvasSize.Y-height)))})
+	else
+		local width=nav.AbsoluteWindowSize.X
+		local index=table.find(self.visibleTabs,page)
+		if not index then return end
+		local first=math.clamp(index-1-math.floor((self.visibleCount-1)/2),0,math.max(0,#self.visibleTabs-self.visibleCount))
+		local x=math.min(first*self.tabWidth*scale,math.max(0,nav.AbsoluteCanvasSize.X-width))
+		move(nav,t,{CanvasPosition=Vector2.new(math.round(x),0)})
+	end
+end
+
+function Window:_stepTab(delta)
+	if not self.current then return end
+	local pages=stripPages(self,self.current.tabGroup)
+	local i=table.find(pages,self.current)
+	pages[(i-1+delta)%#pages+1]:Select()
 end
 
 function Window:SelectTab(index)
@@ -618,27 +1400,28 @@ function Window:ShowTabs()
 	local scale=self.scale.Scale
 	local size=self.safe.AbsoluteSize/scale
 	local w=math.min(494,size.X-24)
-	local sections,height={},0
+	local rows,height={},0
+	local grouped=self.grouped or #self.pins.pages>0
 	local function section(group)
-		local count=#group.pages
+		local pages=ordered(group)
+		local count=#pages
 		if count==0 then return end
 		local cols=size.X>=580 and 3 or 2
-		if self.grouped then
+		if grouped then
 			-- Fit up to three short titles, then balance the rows within this group.
 			local need=108
-			for _,page in ipairs(group.pages) do
+			for _,page in ipairs(pages) do
 				need=math.max(need,captionWidth(page.title,17)+58)
 			end
 			local capacity=math.clamp(math.floor((w-26)/need),1,3)
 			cols=math.ceil(count/math.ceil(count/capacity))
 			if height>0 then height+=10 end
 		end
-		table.insert(sections,{group=group,y=height,cols=cols})
-		height+=(self.grouped and 40 or 0)+math.ceil(count/cols)*52
+		table.insert(rows,{group=group,y=height,cols=cols,pages=pages})
+		height+=(grouped and 40 or 0)+math.ceil(count/cols)*52
 	end
-	for _,group in ipairs(self.tabGroups) do section(group) end
-	section(self.ungrouped)
-	local h=math.min(78+height,size.Y-24,436)
+	for _,group in ipairs(sections(self)) do section(group) end
+	local h=math.min(78+height,size.Y-24,self.stacked and 718 or 490)
 	local shield=button(self.safe,"TabPicker",px(0,0),full,ink)
 	self.popup=shield
 	shield.BackgroundTransparency,shield.ZIndex=1,20
@@ -653,7 +1436,7 @@ function Window:ShowTabs()
 	sheet.Position=u(.5,0,.5,14)
 	move(sheet,self.speed,{Position=pct(.5,.5)})
 	text(sheet,"Title","全部标签",px(21,0),px(130,60),21,ink,bold)
-	local status=self.grouped and string.format("%d 组  ·  %d 页",#sections,count) or string.format("%02d  /  %02d",self.current.index,count)
+	local status=grouped and string.format("%d 组  ·  %d 页",#rows,count) or string.format("%02d  /  %02d",self.current.index,count)
 	text(sheet,"Count",status,u(1,-192,0,0),px(124,60),16,subtle,bold,Enum.TextXAlignment.Right)
 	local close=button(sheet,"Close",u(1,-51,0,13),px(34,34),white,17)
 	icon(close,"close",pct(.5,.5),16,muted)
@@ -661,32 +1444,41 @@ function Window:ShowTabs()
 	local list=scroll(sheet,"List")
 	list.Size,list.Position=u(1,-26,1,-70),px(13,58)
 	local focus=0
-	for n,row in ipairs(sections) do
+	for n,row in ipairs(rows) do
 		local section,y,cols=row.group,row.y,row.cols
 		local cell=(w-26)/cols
-		if self.grouped then
-			local selected=section==self.current.tabGroup
+		if grouped then
+			local selected=section==(self.current.pinned and self.pins or self.current.tabGroup)
 			local tint=selected and self.accent:Lerp(ink,.3) or muted
 			local heading=button(list,"Group"..n,px(4,y),u(1,-8,0,40),white,10)
 			heading.BackgroundTransparency=1
 			hover(heading,.42)
-			icon(heading,"stack",u(0,15,.5,0),17,tint)
+			icon(heading,section.isPins and "pin" or "stack",u(0,15,.5,0),17,tint)
 			text(heading,"Title",section.title,px(31,0),u(1,-97,1,0),18,tint,bold)
-			text(heading,"Count",#section.pages.." 页",u(1,-67,0,0),u(0,44,1,0),14,subtle,medium,Enum.TextXAlignment.Right)
+			text(heading,"Count",#row.pages.." 页",u(1,-67,0,0),u(0,44,1,0),14,subtle,medium,Enum.TextXAlignment.Right)
 			icon(heading,"right",u(1,-10,.5,0),14,subtle)
-			heading.Activated:Connect(function() section:Select() end)
+			heading.Activated:Connect(function()
+				local last=section.last
+				if not last or not table.find(row.pages,last) then last=row.pages[1] end
+				last:Select()
+			end)
 			y+=40
 		end
-		for j,page in ipairs(section.pages) do
+		for j,page in ipairs(row.pages) do
 			local active=page==self.current
 			local rowY=y+math.floor((j-1)/cols)*52
 			if active then focus=rowY end
 			local at=px((j-1)%cols*cell+4,rowY+4)
-			local b=button(list,"Item"..page.index,at,px(cell-8,44),active and self.accent or white,12)
-			stroke(b,active and self.accent or line,active and 0 or .52)
-			text(b,"Index",string.format("%02d",page.index),px(12,0),u(0,25,1,0),14,
-				active and readable(self.accent) or subtle,bold)
-			text(b,"Title",page.title,px(39,0),u(1,-45,1,0),17,active and readable(self.accent) or ink,active and bold or medium)
+			local accent=tabColor(page)
+			local fg=active and readable(accent) or ink
+			local b=button(list,"Item"..page.index,at,px(cell-8,44),active and accent or white,12)
+			stroke(b,active and accent or line,active and 0 or .52)
+			if self.navigation.Icons and page.options.Icon then
+				icon(b,page.options.Icon,px(22,22),19,active and fg or accent)
+			else
+				text(b,"Index",string.format("%02d",page.index),px(12,0),u(0,25,1,0),14,active and fg or subtle,bold)
+			end
+			text(b,"Title",page.title,px(39,0),u(1,-45,1,0),17,fg,active and bold or medium)
 			b.Activated:Connect(function() page:Select() end)
 		end
 	end
@@ -694,68 +1486,187 @@ function Window:ShowTabs()
 	list.CanvasPosition=Vector2.new(0,math.max(0,(focus-(h-124)/2)*scale))
 end
 
-function Window:_layoutTabs(w,pad,bar)
-	local grouped=#self.ungrouped.pages<#self.pages
-	self.grouped=grouped
+function Window:_sectionHeader(group,y,width)
+	local b=group.header
+	if not b then
+		b=button(self.nav,"TabGroup",px(0,y),px(width,36),white,9)
+		group.header=b
+		b.BackgroundTransparency=1
+		hover(b,.54)
+		if group.isPins then icon(b,"pin",px(19,18),16,self.accent).Name="Pin" end
+		text(b,"Title",group.title,px(group.isPins and 36 or 11,0),u(1,group.isPins and -92 or -66,1,0),15,group.isPins and self.accent or subtle,bold)
+		text(b,"Count","",u(1,-51,0,0),u(0,22,1,0),14,subtle,medium,Enum.TextXAlignment.Right)
+		icon(b,"down",u(1,-15,.5,0),14,subtle)
+		b.Activated:Connect(function()
+			group.folded=not group.folded
+			self:_layoutTabs(true)
+		end)
+	end
+	b.Visible=true
+	b.Position=px(5,y)
+	b.Size=px(width,36)
+	b.Count.Text=tostring(#group.pages)
+	move(b.Icon,self.speed,{Rotation=group.folded and -90 or 0})
+end
+
+function Window:_sideTabs()
+	local nav,pad,o=self.nav,self.navPad,self.navigation
+	local width=self.rail-10
+	local h=self.height-self.navHead-8
+	local x=o.Position=="Right" and self.width-pad-width or pad
+	nav.Position=px(x+width/2,self.navHead+h/2)
+	nav.Size=px(width,h)
+	nav.ScrollingDirection=Enum.ScrollingDirection.Y
+	nav.ScrollBarThickness=self.iconRail and 0 or 3
+	nav.ScrollBarImageTransparency=.52
+	nav.ScrollingEnabled=true
+	nav.BackgroundColor3=white
+	nav.BackgroundTransparency=.38
+	self.prevTab.Visible,self.nextTab.Visible,self.allTabs.Visible=false,false,false
+	local y=6
+	for _,group in ipairs(sections(self)) do
+		local pages=ordered(group)
+		if #pages==0 then continue end
+		if self.iconRail then
+			if y>6 then
+				if not group.rule then
+					group.rule=box(nav,"Divider",px(10,y),px(1,1),line,1)
+					group.rule.BackgroundTransparency=.28
+				end
+				group.rule.Visible=true
+				group.rule.Position=px(11,y+3)
+				group.rule.Size=px(width-22,1)
+				y+=10
+			end
+		elseif self.grouped or #self.pins.pages>0 then
+			if y>6 then y+=4 end
+			self:_sectionHeader(group,y,width-12)
+			group.header.Count.Text=tostring(#pages)
+			y+=38
+		end
+		for _,page in ipairs(pages) do
+			local b=page.nav
+			b.Visible=self.iconRail or not group.folded or (not self.grouped and #self.pins.pages==0)
+			if b.Visible then
+				b.Position,b.Size=px(6,y),px(width-(self.iconRail and 12 or 14),o.Height)
+				self:_styleTab(page)
+				y+=o.Height+o.Gap
+			end
+		end
+	end
+	nav.CanvasSize=px(0,y+5)
+	self.tabWidth,self.visibleCount=width,math.floor(h/(o.Height+o.Gap))
+end
+
+function Window:_layoutTabs(keepScroll)
+	self:_hideTabHint()
+	self.sidebarToggle.Visible=self.sidebar and not self.mini
+	self.grouped=#self.ungrouped.pages<#self.pages
 	if self.mini then
 		self.nav.Visible,self.prevTab.Visible,self.nextTab.Visible,self.allTabs.Visible=false,false,false,false
+		self.path.Visible,self.overview.Visible=false,false
 		return
 	end
-	if w then
-		self.tabSpace=self.stacked and w-pad*2 or math.min(w-304,508)
-		self.tabY=self.stacked and bar+22 or bar/2
-	end
 	if not self.tabSpace then return end
+	self.arrangingTabs=true
+	self.nav.Visible=true
+	for _,g in ipairs(sections(self)) do
+		if g.header then g.header.Visible=false end
+		if g.rule then g.rule.Visible=false end
+	end
 	local first=self.current or self.pages[1]
 	local group=first and first.tabGroup or self.ungrouped
-	local pages=group.pages
+	self.visibleTabs=stripPages(self,group)
+	self.path.Visible,self.overview.Visible=self.sidebar,self.sidebar
+	self.searchButton.Caption.Visible=self.sidebar
+	self.searchButton.Position=u(1,self.sidebar and -210 or -117,.5,0)
+	self.searchButton.Size=px(self.sidebar and 210 or 36,36)
+	self.searchButton.Icon.Position=self.sidebar and u(0,19,.5,0) or pct(.5,.5)
+	self.dragArea.Size=u(1,self.sidebar and -321 or -137,1,0)
+	if self.sidebar then
+		local headWidth=math.max(184,self.rail)
+		self.brand.Size=u(0,headWidth-108,1,0)
+		self.sidebarToggle.Position=u(0,headWidth-48,.5,-18)
+		local flip=(self.iconRail~=(self.navigation.Position=="Right"))
+		move(self.sidebarToggle.Icon,self.speed,{Rotation=flip and 180 or 0})
+		local path=self.grouped and group.title.."   /   " or ""
+		self.path.Text=path..(first and first.title or "")
+		self.path.Position=px(headWidth+self.navPad+6,0)
+		local pathWidth=math.min(self.width-headWidth-370,captionWidth(self.path.Text,18)+6)
+		self.path.Size=u(0,pathWidth,1,0)
+		self.overview.Position=u(0,headWidth+self.navPad-3,.5,-18)
+		self.overview.Size=px(pathWidth+36,36)
+		self:_sideTabs()
+	else
+		self:_stripTabs(group)
+	end
+	self.arrangingTabs=false
+	if keepScroll==true then self:_selection(self.speed) elseif not keepScroll then self:_revealCurrent() end
+end
+
+function Window:_stripTabs(group)
+	local grouped=self.grouped
+	local pages=self.visibleTabs
 	local count=math.max(1,#pages)
 	local available,y=self.tabSpace,self.tabY
-	-- The group menu replaces the count button, keeping one row even on phones.
+	local o=self.navigation
+	local nav=self.nav
+	nav.ScrollingDirection=Enum.ScrollingDirection.X
+	nav.ScrollBarThickness,nav.ScrollBarImageTransparency=0,1
+	nav.BackgroundColor3,nav.BackgroundTransparency=white,.44
 	local menu=self.allTabs
 	local left=0
 	if grouped then
-		left=math.clamp(captionWidth(group.title,17)+70,112,math.max(112,math.min(174,available*.42)))
+		left=math.clamp(captionWidth(group.title,17)+68,106,math.max(106,math.min(174,available*.38)))
 		menu.GroupName.Text=group.title
+		if self.stacked then left=math.min(92,captionWidth(group.title,17)+42) end
 	end
-	menu.GroupName.Visible,menu.Stack.Visible,menu.Count.Visible=grouped,grouped,not grouped
-	menu.Size=px(grouped and left-8 or 48,40)
+	menu.GroupName.Position=px(self.stacked and 9 or 34,0)
+	menu.GroupName.Size=u(1,self.stacked and -28 or -55,1,0)
+	menu.GroupName.Visible,menu.Stack.Visible,menu.Count.Visible=grouped,grouped and not self.stacked,not grouped
+	menu.Size=px(grouped and left-8 or 48,o.Height+2)
 	menu.Count.Text=tostring(#self.pages)
 	local slot,required=62,8
 	for _,page in ipairs(self.pages) do
-		page.nav.Visible=page.tabGroup==group
+		page.nav.Visible=page.pinned or page.tabGroup==group
 		if page.nav.Visible then
+			local iconSpace=page.glyph and o.Icons and o.IconSize+7 or 0
+			local badge=page.nav.Badge.Text
+			local badgeSpace=o.Badges and badge~="" and math.clamp(captionWidth(badge,13)+14,22,54)+7 or 0
+			page.slot=math.clamp(captionWidth(page.title,o.FontSize)+18,62,122)+iconSpace+(page.pinned and 16 or badgeSpace)
 			slot=math.max(slot,page.slot)
 			required+=page.slot
 		end
 	end
+	required+=(count-1)*o.Gap
 	local overflow=required+left>available and count>1
-	local total=(self.stacked or overflow) and available or math.min(available,math.max(288,left+count*math.max(86,slot)+8))
-	if not self.stacked then self.brand.Size=u(0,(self.width-total)/2-68,1,0) end
+	local total=(self.stacked or overflow or self.bottomTabs) and available or math.min(available,math.max(288,left+count*math.max(86,slot+o.Gap)+8))
+	if not self.stacked then self.brand.Size=u(0,self.bottomTabs and self.width-220 or (self.width-total)/2-68,1,0) end
 	local right=overflow and not grouped and 48 or 0
-	local width=total-left-right-(overflow and 80 or 0)
-	local visible=overflow and math.max(1,math.floor((width-8)/slot)) or count
-	local tabW=(width-8)/visible
-	self.visibleCount,self.tabWidth=visible,tabW
-	self.nav.Visible=true
-	self.nav.Size=px(width,44)
-	self.nav.Position=u(.5,(left-right)/2,0,y)
-	self.nav.CanvasSize=px(tabW*count+8,0)
-	self.nav.ScrollingEnabled=overflow
+	local arrows=overflow and not self.stacked and available-left-right>=230
+	local width=total-left-right-(arrows and 80 or 0)
+	local target=self.stacked and math.min(slot,o.FontSize*3+o.IconSize+16) or slot
+	local visible=overflow and math.min(count,math.max(1,math.floor((width-8+o.Gap)/(target+o.Gap)))) or count
+	local pitch=(width-8+o.Gap)/visible
+	local tabW=pitch-o.Gap
+	self.visibleCount,self.tabWidth=visible,pitch
+	nav.Size=px(width,o.Height+8)
+	nav.Position=u(.5,(left-right)/2,0,y)
+	nav.CanvasSize=px(pitch*count-o.Gap+8,0)
+	nav.ScrollingEnabled=overflow
 	self.prevTab.Position=u(.5,left+18-total/2,0,y)
 	self.nextTab.Position=u(.5,total/2-right-18,0,y)
-	self.prevTab.Visible,self.nextTab.Visible=overflow,overflow
+	self.prevTab.Visible,self.nextTab.Visible=arrows,arrows
 	menu.Position=u(.5,grouped and (left-8-total)/2 or total/2-22,0,y)
 	menu.Visible=grouped or overflow
-	-- Share spare space between mixed-length titles instead of hiding short tabs.
 	local x=4
 	for _,page in ipairs(pages) do
 		local size=not overflow and slot>tabW and page.slot+(width-required)/count or tabW
-		page.nav.Size=px(size,36)
+		page.nav.Size=px(size,o.Height)
 		page.nav.Position=px(x,4)
-		x+=size
+		self:_styleTab(page)
+		x+=size+o.Gap
 	end
-	self:_revealCurrent()
 end
 -- @endstudio
 
@@ -769,6 +1680,7 @@ function Window:_layout(animate)
 	local short=not stacked and size.Y<=440
 	local s=math.clamp(math.min(size.X/864,size.Y/552),.8,1.16)
 	local maxW,maxH,edge=808,580,24
+	local side=not self.mini and self:_navSpace(size)
 	if stacked then
 		s=math.clamp(math.min((size.X-16)/400,(size.Y-16)/780),.81,1.12)
 		maxW,maxH,edge=436,816,16
@@ -776,6 +1688,10 @@ function Window:_layout(animate)
 		-- A short viewport still has space for two full columns.
 		s=math.min((size.X-18)/700,math.clamp((size.Y-12)/404,.77,1.04))
 		maxW,maxH,edge=896,430,12
+	end
+	if side then
+		s=math.min(s,math.max(.82,(size.X-edge)/964))
+		maxW=1050
 	end
 	local w=math.min(maxW,math.floor((size.X-edge)/s))
 	local h=math.min(maxH,math.floor((size.Y-edge)/s))
@@ -789,7 +1705,25 @@ function Window:_layout(animate)
 		if self.compact then pad,head=short and 10 or 14,short and 54 or 62 end
 		bar=head
 	end
+	local nav=self.navigation
+	self.sidebar=side
+	self.bottomTabs=nav.Position=="Bottom"
+	self.iconRail=side and nav.Collapsed
+	self.rail=side and (self.iconRail and nav.CompactWidth or math.min(nav.Width,math.max(146,w-2*pad-660)))+10 or 0
+	local tabH=nav.Height+8
+	local extra=self.bottomTabs and tabH+9 or 0
+	if self.bottomTabs then
+		head=bar+3
+	elseif stacked then
+		head+=tabH-44
+	elseif not side then
+		bar=math.max(bar,tabH+6)
+		head=bar
+	end
 	if self.mini then w=math.min(w,290) h=54 bar=54 end
+	self.navPad,self.navHead,self.height=pad,head,h
+	self.tabSpace=(stacked or self.bottomTabs) and w-pad*2 or math.min(w-304,556)
+	self.tabY=self.bottomTabs and h-tabH/2-6 or (stacked and bar+tabH/2 or bar/2)
 	self.stacked,self.width,self.narrow=stacked,w,narrow
 	move(self.scale,0,{Scale=s})
 	self.resizing=t>0
@@ -808,16 +1742,17 @@ function Window:_layout(animate)
 	self.searchButton.Visible=not self.mini
 	if self.mini or stacked then self.brand.Size=u(0,w-(self.mini and 164 or 206),1,0) end
 	self.logo.Position=u(0,36,.5,0)
-	self:_layoutTabs(w,pad,bar)
+	self:_layoutTabs()
 	for _,layer in ipairs(self.layers) do layer:_layout() end
 	self:_placeNotices()
 	move(self.collapse.Icon,t,{Rotation=self.mini and 90 or 0})
-	self.deck.Position=px(pad-3,head-2)
-	self.deck.Size=px(w-2*pad+6,math.max(0,h-head-9))
+	local bodyWidth=w-2*pad-self.rail
+	move(self.deck,0,{Position=px(pad-3+(nav.Position=="Right" and 0 or self.rail),head-2)})
+	self.deck.Size=px(bodyWidth+6,math.max(0,h-head-9-extra))
 	self.deck.Visible=not self.mini
 	for _,page in ipairs(self.pages) do
 		page.body.Visible=page==self.current and not self.mini
-		page:_arrange(w-2*pad)
+		page:_arrange(bodyWidth)
 	end
 	if self.lastView~=size then
 		self.lastView=size
@@ -911,12 +1846,12 @@ function UI.new(config)
 	local win=self.frame
 	win.AnchorPoint,win.Active=center,true
 	self.scale=new("UIScale",win,{Scale=1})
-	self:SetGlass(config.Opacity or .78)
+	self:SetGlass(config.Opacity or .87)
 	stroke(win,white,.14,1.45)
-	new("UIGradient",win,{Color=ColorSequence.new(white,hex("EBF3F3")),Rotation=58})
+	new("UIGradient",win,{Color=ColorSequence.new(white,hex("E9EFFF")),Rotation=58})
 	-- The shadow frames sit behind the glass, outside its child hierarchy.
 	for i=1,12 do
-		local shadow=box(self.safe,"Shadow",win.Position,win.Size,hex("19363A"),23+i*1.9)
+		local shadow=box(self.safe,"Shadow",win.Position,win.Size,hex("172966"),23+i*1.9)
 		shadow.ZIndex,shadow.AnchorPoint,shadow.BackgroundTransparency=0,center,1-.038*(1-i/14)
 		table.insert(self.shadows,shadow)
 	end
@@ -943,14 +1878,14 @@ function UI.new(config)
 	self.brand=text(self.title,"Brand",config.Title or "Aster",px(60,0),u(0,110,1,0),typeSize.brand,ink,bold)
 	self.nav=scroll(win,"Tabs")
 	self.nav.AnchorPoint=center
-	self.nav.BackgroundColor3,self.nav.BackgroundTransparency=hex("819A9D"),.83
+	self.nav.BackgroundColor3,self.nav.BackgroundTransparency=hex("4E6FB3"),.83
 	self.nav.ScrollingDirection=Enum.ScrollingDirection.X
 	self.nav.ScrollBarThickness=0
 	self.nav.ScrollBarImageTransparency=1
 	corner(self.nav,15)
 	self.thumb=box(self.nav,"Selection",px(4,4),px(0,36),white,12)
 	self.thumb.Visible=false
-	self:_bind(function(c) self.thumb.BackgroundColor3=c end)
+	self:_bind(function(c) if self.current then self:_selection(0) else self.thumb.BackgroundColor3=c end end)
 	self.deck=box(win,"Pages",px(0,0),full)
 	self.deck.ClipsDescendants=true
 	local function navigationButton(name,id,width,callback)
@@ -967,7 +1902,7 @@ function UI.new(config)
 	self.allTabs=navigationButton("AllTabs","down",48,function() self:ShowTabs() end)
 	self.allTabs.Icon.Position=u(1,-12,.5,0)
 	text(self.allTabs,"Count","0",px(2,0),u(1,-19,1,0),16,ink,bold,Enum.TextXAlignment.Center)
-	self:_initTabs()
+	self:_initTabs(config.Navigation)
 	local function reveal() self:_revealCurrent() end
 	self.nav:GetPropertyChangedSignal("AbsoluteCanvasSize"):Connect(reveal)
 	self.nav:GetPropertyChangedSignal("AbsoluteWindowSize"):Connect(reveal)
@@ -980,6 +1915,8 @@ function UI.new(config)
 		return b
 	end
 	self.searchButton=windowButton("Search","search",-117,function() self:OpenSearch() end)
+	self.path=text(self.title,"Path","",px(0,0),px(0,0),18,ink,bold)
+	text(self.searchButton,"Caption","搜索标签和控件",px(37,0),u(1,-46,1,0),16,muted,medium)
 	self.collapse=windowButton("Minimize","minus",-76,function() self:SetMinimized(not self.mini) end)
 	windowButton("Close","close",-35,function() self:SetVisible(false) end)
 	self.launcher=button(self.safe,"Launcher",u(.5,0,0,12),px(48,48),glass,17)
@@ -1001,34 +1938,6 @@ function UI.new(config)
 	return self
 end
 
-function Window:Tab(title,group)
-	group=self:_tabGroup(group)
-	local page=setmetatable({window=self,title=title,tabGroup=group,items={},width=696,index=#self.pages+1},Page)
-	page.body=scroll(self.deck,"Page"..(#self.pages+1))
-	page.body.Visible=false
-	page.nav=button(self.nav,"Tab"..(#self.pages+1),px(0,0),px(100,36),white,12)
-	local b=page.nav
-	b.BackgroundTransparency=1
-	local lbl=text(b,"Label",title,px(0,0),full,typeSize.tab,muted,medium,Enum.TextXAlignment.Center)
-	page.slot=math.clamp(captionWidth(title,typeSize.tab)+20,62,118)
-	local over=false
-	local function paint()
-		local selected=self.current==page
-		move(lbl,self.speed,{TextColor3=selected and readable(self.accent) or muted})
-		lbl.Font=selected and bold or medium
-		move(b,self.speed,{BackgroundTransparency=not selected and over and .65 or 1})
-	end
-	page.paint=paint
-	b.MouseEnter:Connect(function() over=true paint() end)
-	b.MouseLeave:Connect(function() over=false paint() end)
-	b.Activated:Connect(function() page:Select() end)
-	table.insert(self.pages,page)
-	table.insert(group.pages,page)
-	self:_bind(paint)
-	self:_layout()
-	if not self.current then page:Select() end
-	return page
-end
 
 -- Keep the original ScrollingFrames (and their individual scroll positions).
 -- Only the two pages in flight are visible, even in a long tab strip.
@@ -1050,7 +1959,11 @@ function Page:Select()
 	local t=win.speed>0 and old and old~=self and not win.mini and win.frame.Visible and win.transitionTime or 0
 	win.current=self
 	self.tabGroup.last=self
-	if old and old.tabGroup~=self.tabGroup then win:_layoutTabs() end
+	local group=self.pinned and win.pins or self.tabGroup
+	group.last=self
+	local folded=group.folded
+	group.folded=false
+	if win.sidebar or folded or (old and old.tabGroup~=self.tabGroup) then win:_layoutTabs("select") end
 	if old then old.paint() end
 	self.paint()
 	if old~=self then
@@ -1169,7 +2082,7 @@ function Page:Group(title,symbol,opts)
 	item.group=true
 	item.full=opts and opts.FullWidth==true
 	item.balance=not opts or opts.Balance~=false
-	area.BackgroundColor3,area.BackgroundTransparency=white,.23
+	area.BackgroundColor3,area.BackgroundTransparency=white,.075
 	corner(area,17)
 	stroke(area,white,.12,1.2)
 	local plate=box(area,"IconPlate",px(29,head/2+1),px(30,30),white,10)
@@ -1177,8 +2090,8 @@ function Page:Group(title,symbol,opts)
 	local _,tint=icon(plate,symbol or "window",pct(.5,.5),19,muted)
 	text(area,"Heading",title,px(53,0),u(1,opts and opts.Collapsible and -102 or -66,0,head+2),typeSize.heading,ink,bold)
 	self.window:_bind(function(c)
-		plate.BackgroundColor3=c:Lerp(white,.84)
-		tint(c:Lerp(ink,.32))
+		plate.BackgroundColor3=c:Lerp(white,.865)
+		tint(c:Lerp(ink,.07))
 	end)
 	local g=setmetatable({page=self,window=self.window,item=item,frame=area,count=0,rows={}},Group)
 	item.owner=g
@@ -1252,7 +2165,7 @@ end
 -- Shared state and lifecycle for all value controls.
 local HttpService=game:GetService("HttpService")
 local UserInputService=game:GetService("UserInputService")
-local danger=hex("A34D50")
+local danger=hex("CE2241")
 local function copy(value)
 	return type(value)=="table" and table.clone(value) or value
 end
@@ -1282,7 +2195,7 @@ local function surface(root,win)
 		local t=instant and 0 or math.min(win.speed,.12)
 		local color=invalid and danger or win.accent
 		local edge=(focused or invalid) and color or (hot and color:Lerp(line,.45) or line)
-		local bg=focused and white or (hot and hex("F9FCFC") or hex("EEF4F4"))
+		local bg=focused and white or (hot and hex("F8FAFF") or hex("EDF2FF"))
 		move(root,t,{BackgroundColor3=bg})
 		move(rim,t,{Color=edge,Transparency=(focused or invalid) and .05 or (hot and .2 or .46)})
 		move(ring,t,{Color=color,Transparency=focused and .84 or 1})
@@ -1436,11 +2349,11 @@ local function field(p,name,pos,size,placeholder,value,win,opts)
 	end
 	if clearable then
 		clear=button(root,"Clear",u(1,-36,0,0),px(36,multi and 40 or size.Y.Offset))
-		local disk=box(clear,"Disk",pct(.46,.5),px(17,17),hex("C9D7D9"),10)
+		local disk=box(clear,"Disk",pct(.46,.5),px(17,17),hex("B8CAE9"),10)
 		disk.AnchorPoint=center
 		icon(disk,"close",pct(.5,.5),11,muted)
 		clear.MouseEnter:Connect(function() move(disk,.1,{BackgroundColor3=line}) end)
-		clear.MouseLeave:Connect(function() move(disk,.1,{BackgroundColor3=hex("C9D7D9")}) end)
+		clear.MouseLeave:Connect(function() move(disk,.1,{BackgroundColor3=hex("B8CAE9")}) end)
 		clear.Activated:Connect(function() o.Text="" focus() end)
 		local function refresh() clear.Visible=o.Text~="" end
 		o:GetPropertyChangedSignal("Text"):Connect(refresh)
@@ -1464,6 +2377,10 @@ local function field(p,name,pos,size,placeholder,value,win,opts)
 	o.FocusLost:Connect(redraw)
 	redraw()
 	return o,view
+end
+
+function Window:_tabField(parent,name,pos,size,value,placeholder)
+	return field(parent,name,pos,size,placeholder,value,self,{Clearable=false})
 end
 
 local function paintButton(b,variant,c)
@@ -1612,6 +2529,7 @@ local function applyValues(win,changes,silent)
 end
 
 local function sameSetting(c,a,b)
+	if c.equals then return c.equals(a,b) end
 	if not c.layoutLabel then return same(a,b) end
 	return a.Collapsed==b.Collapsed and same(a.Position,b.Position)
 		and same(a.Landscape,b.Landscape) and same(a.Portrait,b.Portrait)
@@ -1641,7 +2559,7 @@ local function prepare(win,source)
 			local old=c:Get()
 			table.insert(changes,{c,value})
 			if not sameSetting(c,old,value) then
-				table.insert(preview,{Flag=flag,Label=name,Page=c.layoutLabel and "悬浮组件" or c.group.page.title,
+				table.insert(preview,{Flag=flag,Label=name,Page=c.tabLayout and "导航" or c.layoutLabel and "悬浮组件" or c.group.page.title,
 					Before=old,After=copy(value),Layout=c.layoutLabel})
 			end
 		end
@@ -2405,7 +3323,7 @@ function Group:Stepper(opts)
 	local snap=bounds(lo,hi,step)
 	opts.Default=opts.Default or lo
 	label.Size=u(1,-222,1,0)
-	local panel=box(row,"Stepper",u(1,-190,.5,-21),px(172,42),hex("EAF1F2"),12)
+	local panel=box(row,"Stepper",u(1,-190,.5,-21),px(172,42),hex("EDF2FF"),12)
 	stroke(panel,line,.45)
 	local value=field(panel,"Value",px(45,4),px(82,34),"",nil,win,{Compact=true})
 	value.TextXAlignment,value.Font=Enum.TextXAlignment.Center,bold
@@ -2649,7 +3567,9 @@ function Window:Find(query)
 		local groupName=group and group.frame.Heading.Text or ""
 		local title=plain(label):lower()
 		local section=self.grouped and page.tabGroup.title or ""
-		local haystack=plain(table.concat({title,section,page.title,groupName,extra or ""}," ")):lower()
+		local aliases=page.options.Keywords or ""
+		if type(aliases)=="table" then aliases=table.concat(aliases," ") end
+		local haystack=plain(table.concat({title,section,page.title,aliases,groupName,extra or ""}," ")):lower()
 		for term in q:gmatch("%S+") do
 			if not haystack:find(term,1,true) then return end
 		end
@@ -2661,7 +3581,7 @@ function Window:Find(query)
 		table.insert(found,{Page=page,Group=group,Frame=row,Label=label,Icon=icon,Rank=rank,Index=#found+1})
 	end
 	for _,page in ipairs(self.pages) do
-		add(page,nil,page.body,page.title,"stack",string.format("%02d",page.index))
+		add(page,nil,page.body,page.title,self.navigation.Icons and page.options.Icon or "stack",string.format("%02d",page.index))
 		for _,item in ipairs(page.items) do
 			local group=item.owner
 			if group and group.searchable then
@@ -2825,6 +3745,11 @@ end
 
 -- Configuration transfer keeps draft text in the lower dialog while reviewing.
 local function configText(part,value,other)
+	if part.Layout=="标签布局" then
+		local n=0
+		for _ in pairs(value.Pages) do n+=1 end
+		return string.format("%s · %d 项置顶 · %d 项自定义",value.Collapsed and "图标栏" or "展开",#value.Pins,n)
+	end
 	if not part.Layout then return displayValue(value) end
 	local fields={}
 	local function position(label,p,previous)
@@ -3185,10 +4110,10 @@ local function picker(group,opts,multi)
 		end
 		layout(true)
 		for i=1,8 do
-			local shadow=box(dock,"Shadow",px(-i,i*.2),u(1,i*2,1,i*1.5),hex("18383A"),16+i)
+			local shadow=box(dock,"Shadow",px(-i,i*.2),u(1,i*2,1,i*1.5),hex("132C67"),16+i)
 			shadow.BackgroundTransparency=1-.046*(1-i/10)
 		end
-		local menu=box(dock,"Menu",px(0,0),full,hex("FCFEFE"),16)
+		local menu=box(dock,"Menu",px(0,0),full,hex("FFFFFF"),16)
 		menu.Active=true
 		menu.BackgroundTransparency=.015
 		stroke(menu,line,.5)
@@ -3230,7 +4155,7 @@ local function picker(group,opts,multi)
 			local previous=b:GetAttribute("State")
 			if state~=previous then
 				b:SetAttribute("State",state)
-				move(b,previous and win.speed or 0,{BackgroundColor3=chosen and win.accent:Lerp(white,.84) or hex("EDF3F4"),
+				move(b,previous and win.speed or 0,{BackgroundColor3=chosen and win.accent:Lerp(white,.84) or hex("EBF1FF"),
 					BackgroundTransparency=(chosen or active) and 0 or 1})
 			end
 			b.Title.TextTransparency=mutedItem and .46 or 0
@@ -3681,7 +4606,7 @@ function Group:Toggle(opts)
 	local dragging,hovered=false,false
 	local function paint(on,init)
 		local t=init and 0 or win.speed
-		local bg=on and win.accent or hex("BECCCF")
+		local bg=on and win.accent or hex("A6B5D1")
 		move(track,t,{BackgroundColor3=bg})
 		move(rim,t,{Color=bg:Lerp(ink,.14)})
 		move(knob,t*1.22,{Position=u(on and 1 or 0,on and -13.5 or 13.5,.5,0)},Enum.EasingStyle.Quart)
@@ -3727,7 +4652,7 @@ function Group:Toggle(opts)
 		if not dragging then return end
 		local f=math.clamp((ratio(at)*49-13.5)/22,0,1)
 		move(knob,0,{Position=u(0,13.5+22*f,.5,0)})
-		move(track,0,{BackgroundColor3=hex("BECCCF"):Lerp(win.accent,f)})
+		move(track,0,{BackgroundColor3=hex("A6B5D1"):Lerp(win.accent,f)})
 	end)
 	function c:_deactivate()
 		dragging,hovered,ignore=false,false,false
@@ -4924,17 +5849,17 @@ end
 
 local function hudCard(win,name,opts,position,isButton)
 	local dark=opts.Theme=="Dark"
-	local bg=dark and hex("19262E") or hex("F5FAFA")
+	local bg=dark and hex("19262E") or hex("F6F8FF")
 	local node=box(win.safe,name,px(0,0),px(100,40),bg,13,isButton and "TextButton" or "Frame")
 	if isButton then node.Text="" node.AutoButtonColor=false end
 	node.BackgroundTransparency=dark and .055 or .035
 	node.ZIndex=4
 	stroke(node,dark and hex("617581") or white,.29,1.2)
-	new("UIGradient",node,{Color=ColorSequence.new(white,hex("EBF3F5")),Rotation=72})
+	new("UIGradient",node,{Color=ColorSequence.new(white,hex("E7EEFF")),Rotation=72})
 	local surface=floatAt(win,node,opts,position)
 	surface.ink=dark and hex("F2FAFC") or ink
 	surface.muted=dark and hex("B9CDD2") or muted
-	surface.base=dark and hex("344751") or hex("DFEAEA")
+	surface.base=dark and hex("344751") or hex("E0E9FF")
 	surface.dark=dark
 	return surface
 end
@@ -5618,6 +6543,6 @@ function Window:Hotkeys(opts)
 end
 Window.HotKeys=Window.Hotkeys
 
-UI.Version="1.8.0"
+UI.Version="1.9.0"
 UI.Icon=icon
 return UI

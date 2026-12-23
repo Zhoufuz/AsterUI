@@ -26,7 +26,24 @@
 
 ## 标签与查找
 
-点顶部的组名或数字展开全部标签，点放大镜按组名、页面名或关键词查找控件。[添加标签和搜索](navigation.md)
+折叠侧栏可为页面腾出空间。右键标签或在手机上长按，可以置顶、换组和编辑外观。[自定义导航](navigation.md#自定义导航)
+
+{% tabs %}
+{% tab title="置顶与分组" %}
+![置顶标签和分组侧栏](screenshots/Aster-Tabs-Pinned.jpg)
+{% endtab %}
+{% tab title="图标侧栏" %}
+![收起后只显示图标](screenshots/Aster-Tabs-Icons.jpg)
+{% endtab %}
+{% tab title="标签编辑器" %}
+![修改名称、图标与强调色](screenshots/Aster-Tabs-Editor.jpg)
+{% endtab %}
+{% tab title="手机菜单" %}
+![在触屏上长按标签打开菜单](screenshots/Aster-Tabs-MobileMenu.jpg)
+{% endtab %}
+{% endtabs %}
+
+点顶部的组名或页面路径展开全部标签，点放大镜按组名、页面名或关键词[查找控件](navigation.md#定位到控件)。
 
 {% tabs %}
 {% tab title="全部标签" %}

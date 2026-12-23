@@ -4,8 +4,12 @@
 
 | 接口 | 主要参数与返回值 |
 | --- | --- |
-| `win:Tab(title, tabGroup?)` | 返回页面。第二个参数可传组名或标签组。使用 `page:Select()`、`win:SelectTab(12)`、`win:ShowTabs()`。 |
-| [`win:TabGroup(name)`](navigation.md#标签页分组) | `tabs:Tab(title)` 创建组内页面，`tabs:Select()` 回到上次浏览的页面。用 `page:SetTabGroup(tabs)` 移动已有页面，传 `nil` 取消分组。 |
+| [`win:Tab(title, options?)`](navigation.md#自定义导航) | 返回页面。可传 `Id`、`Icon`、`Badge`、`Pinned` 和 `Accent` 等选项。第二个参数也可传组名或标签组。 |
+| `page:Select()`、`win:SelectTab(n)`、`win:ShowTabs()` | 切换到指定页、按创建序号切页、打开总览。 |
+| `win:SetNavigation(opts)`、`win:SetSidebarCollapsed(bool)`、`win:IsSidebarCollapsed()` | 更新导航设置、设置或读取折叠偏好。 |
+| `page:SetPinned(bool)`、`page:IsPinned()`、`page:MoveTo(n)`、`page:Edit()` | 设置或读取置顶状态、调整顺序、打开编辑器。 |
+| [`win:GetTabLayout()`、`win:SetTabLayout(layout)`、`win:ResetTabLayout()`](navigation.md#保存和恢复布局) | 读取、应用或重置标签布局。 |
+| [`win:TabGroup(name)`](navigation.md#标签页分组) | `tabs:Tab(title, options?)` 创建组内页面，`tabs:Select()` 回到上次浏览的页面。用 `page:SetTabGroup(tabs)` 移动已有页面，传 `nil` 取消分组。 |
 | [`win:Watermark`、`win:Hotkeys`、`win:QuickButton`](hud.md) | 可拖动的水印、快捷键面板和快捷按钮。支持富文本、独立显隐和位置调整。 |
 | `page:Group(title, icon, opts)` | 宽屏双列，窄屏纵向排列。短开关可并排，详见[紧凑布局](compact.md)。支持 `Collapsible`、`Collapsed`、`group:Collapse(bool)`。 |
 | `page:Custom(height)` | 返回可放置自定义内容的 Frame。 |

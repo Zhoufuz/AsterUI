@@ -18,7 +18,7 @@ win:SelectTab(12)
 
 ## 标签页分组
 
-用 `win:TabGroup()` 把相关页面放在一起。标签栏左侧显示当前组名，右侧只显示本组的页面。点组名打开总览，点具体页面直接跳转，点分组标题回到该组上次浏览的页面。第一次进入时打开组内第一页。
+用 `win:TabGroup()` 把相关页面放在一起。横向标签栏显示置顶页和当前组的页面，点组名打开总览。侧栏按组显示所有页面，点组名可折叠或展开。总览里点页面可以直接跳转，点分组标题回到该组上次浏览的页面。第一次进入时打开组内第一页。
 
 下面的示例接在[导入模块](guide.md#导入模块)之后，单独创建一个窗口。
 
@@ -43,7 +43,67 @@ theme:Select()
 - `win:Tab("外观", "界面")` 和 `win:Tab("外观", appearance)` 都能往组里添加页面。同一窗口内重复调用 `win:TabGroup("界面")` 返回同一个组。
 - `theme:SetTabGroup(components)` 把已有页面移入“组件”，保留控件和状态。传组名也可以。调用 `theme:SetTabGroup(nil)` 取消分组。
 - `appearance:Select()` 返回切换到的页面。空组返回 `nil`，总览也会隐藏空组。组内可以横滑或用翻页箭头切换，`win:SelectTab(3)` 始终按整个窗口的创建顺序定位。
-- 混用时，普通的 `win:Tab("设置")` 会列在“未分组”下。所有页面都未分组时保留原来的标签栏。`page:Group()` 仍用于组织页面里的控件。
+- 混用时，普通的 `win:Tab("设置")` 会列在“未分组”下。`page:Group()` 仍用于组织页面里的控件。
+
+## 自定义导航
+
+| 操作 | 桌面 | 触屏 |
+| --- | --- | --- |
+| 切换页面 | 单击标签 | 轻点标签 |
+| 调整顺序 | 按住标签拖到插入线 | 长按约 0.4 秒，出现浮动标签后拖动 |
+| 编辑、置顶、移动分组 | 右键标签 | 长按后松开 |
+| 查看全部标签 | 点顶部的页面路径或组名 | 点组名 |
+
+- 在宽屏下，点 Aster 旁边的按钮就能收起或展开侧栏。收起后悬停可以看到名称。没有专属图标的标签使用窗口图标。
+- 拖到导航边缘可自动滚动。拖出导航区域再松手可取消。普通滑动只滚动列表。
+- 置顶区跨组共用。取消置顶会回到所属组。要换到屏幕外的组，可以选「移至分组」。
+- 右键或长按选择「编辑名称、图标和颜色」。可用内置图标或填入当前体验有权限使用的图片 ID。HEX 接受六位色值，清空色值后跟随主题色。
+
+![折叠后的图标侧栏](screenshots/Aster-Tabs-Icons.jpg)
+
+### 设置位置和样式
+
+默认位置 `Auto` 在标签至少有 14 个、可用区域宽度至少 880 且高度至少 320 时启用侧栏。指定 `Left` 或 `Right` 可在宽度至少 756、高度至少 320 时使用侧栏。空间不足时自动切换为单行标签栏。要始终使用横向标签栏，选择 `Top` 或 `Bottom`。
+
+`Style` 支持 `Solid`、`Soft` 和 `Line`。以下示例启用左侧栏，允许用户拖动、置顶和编辑标签。在 Studio 中将完整的 [AsterUI.rbxm](https://raw.githubusercontent.com/Zhoufuz/AsterUI/main/AsterUI.rbxm) 导入 `ReplicatedStorage`，保留两个子模块。
+
+```luau
+local ui = require(game:GetService("ReplicatedStorage"):WaitForChild("AsterUI"))
+local win = ui.new({
+    Title = "Aster",
+    Navigation = {
+        Position = "Left", Style = "Solid",
+        Collapsed = false, Width = 177, CompactWidth = 56,
+        Height = 40, Gap = 4, Radius = 11, IconSize = 19, FontSize = 18,
+        Icons = true, Badges = true, Tooltips = true,
+        Reorderable = true, Pinnable = true, Editable = true,
+        LayoutFlag = "tabLayout",
+    },
+})
+local uiPages = win:TabGroup("界面")
+local theme = uiPages:Tab("外观", {Id = "theme", Icon = "palette", Pinned = true})
+local preview = uiPages:Tab("预览", {Id = "preview", Icon = "cube", Badge = "3D"})
+theme:Group("窗口", "window"):Toggle({Label = "显示阴影", Flag = "shadow"})
+preview:Group("模型", "cube"):Value({Label = "显示模式", Text = "预览"})
+```
+
+使用稳定且唯一的字符串 `Id` 关联页面和导出的布局。省略时按创建序号生成。保留原有 `win:Tab("首页")` 写法。调整位置或样式时可以直接调用 `win:SetNavigation({Position = "Right", Style = "Line"})`。
+
+### 保存和恢复布局
+
+示例中的 `LayoutFlag = "tabLayout"` 将布局写入[导出的配置](configuration.md)。需要跨会话使用时，请保存导出的 JSON，下次创建好页面和分组后再导入。省略 `LayoutFlag` 时可单独读取和恢复布局。
+
+| 接口 | 作用 |
+| --- | --- |
+| `win:SetSidebarCollapsed(true)`、`win:IsSidebarCollapsed()` | 切换或读取侧栏折叠偏好 |
+| `preview:SetPinned(true)`、`preview:IsPinned()` | 设置或查询置顶 |
+| `preview:MoveTo(1)` | 在当前组或置顶区移动到第一个位置 |
+| `preview:SetTabGroup("工具")` | 更换所属组。传 `nil` 取消分组 |
+| `preview:Edit()` | 在客户端打开编辑器 |
+| `win:SelectTab(2)` | 始终选中第 2 个创建的页面 |
+| `win:GetTabLayout()`、`win:SetTabLayout(layout)` | 读取或恢复折叠状态、置顶、顺序、分组、名称、图标、角标和强调色 |
+| `win:ResetTabLayout()` | 恢复上述项目的初始值 |
+| `win:ExportConfig(true)`、`win:ImportConfig(json)` | 设置 LayoutFlag 后，配置会包含标签布局。导入前应先创建对应的页面和分组 |
 
 ## 定位到控件
 

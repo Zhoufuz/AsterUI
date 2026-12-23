@@ -1,4 +1,4 @@
-[![Aster UI · 外观设置与快捷操作](docs/screenshots/Aster-Desktop.jpg)](https://golt.gitbook.io/aster-ui/)
+[![Aster UI · 置顶标签与分组侧栏](docs/screenshots/Aster-Tabs-Pinned.jpg)](https://golt.gitbook.io/aster-ui/)
 
 <p align="center">
   <strong>Aster UI</strong> 是一个单文件 Roblox 界面库，磨砂窗口可自动适配桌面和手机。
@@ -8,11 +8,13 @@
   <a href="https://golt.gitbook.io/aster-ui/"><strong>GitBook 文档</strong></a> · <a href="#快速接入">快速接入</a> · <a href="https://golt.gitbook.io/aster-ui/gallery">图集</a> · <a href="src/main.luau">源码</a>
 </p>
 
-## 标签页分组
+## 自定义标签栏
 
-**1.8.0** 支持[按用途组织标签页](docs/navigation.md#标签页分组)。点标签栏左侧的组名，可以直接选页面，也可以点组名回到上次浏览的页面。手机上仍然只占一行导航。
+**1.9.0** 支持把常用页置顶、拖动标签排序，或把侧栏收起到只显示图标。右键标签可编辑名称、图标和颜色。手机上长按松开打开菜单，长按后拖动调整顺序。
 
-[![界面和组件两组标签页的总览](docs/screenshots/Aster-TabGroups.jpg)](docs/navigation.md#标签页分组)
+[![折叠后的图标侧栏](docs/screenshots/Aster-Tabs-Icons.jpg)](docs/navigation.md#自定义导航)
+
+[设置导航和保存布局](docs/navigation.md#自定义导航) · [标签编辑器](docs/screenshots/Aster-Tabs-Editor.jpg) · [手机长按菜单](docs/screenshots/Aster-Tabs-MobileMenu.jpg) · [标签页分组](docs/navigation.md#标签页分组)
 
 ## 3D 模型预览
 

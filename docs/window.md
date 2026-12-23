@@ -10,7 +10,7 @@ description: 管理 CoreGui、PlayerGui、自定义父级和多个窗口。
 local win = ui.new({
     Name = "Settings",
     Title = "设置",
-    Accent = Color3.fromHex("467B76"),
+    Accent = Color3.fromHex("2155F5"),
     Opacity = 0.8,
     DisplayOrder = 40,
     Duration = 3,
@@ -49,8 +49,9 @@ local win = ui.new({
 | --- | --- | --- |
 | `Name` | `"AsterUI"` | 主 ScreenGui 的名称。背景名称追加 `Backdrop` |
 | `Title` | `"Aster"` | 标题栏文字 |
-| `Accent` | `#467B76` | 接受 Color3，用于选中项和主按钮 |
-| `Opacity` | `0.78` | 不透明度，范围 0.35 到 1 |
+| `Accent` | `#2155F5` | 接受 Color3，用于选中项和主按钮 |
+| [`Navigation`](navigation.md#自定义导航) | `Position = "Auto"` | 调整标签栏位置、样式、折叠宽度、拖动和置顶等选项 |
+| `Opacity` | `0.87` | 不透明度，范围 0.35 到 1 |
 | `DisplayOrder` | `40` | 主界面显示顺序，背景比它低一层 |
 | `Duration` | `3` | 默认通知停留秒数 |
 | `MaxNotifications` | `3` | 同屏通知上限，取值 1 到 3 |
