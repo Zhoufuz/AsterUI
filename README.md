@@ -1,114 +1,103 @@
-[![Aster UI · 置顶标签与分组侧栏](docs/screenshots/Aster-Tabs-Pinned.jpg)](https://golt.gitbook.io/aster-ui/)
-
 <p align="center">
-  <strong>Aster UI</strong> 是一个单文件 Roblox 界面库，磨砂窗口可自动适配桌面和手机。
+  <picture>
+    <source media="(max-width: 640px)" srcset="assets/readme/aster-mobile.png">
+    <img src="assets/readme/aster.png" width="100%" alt="Aster UI · Roblox 的 Luau 界面库，桌面使用分组侧栏，手机使用紧凑标签栏">
+  </picture>
 </p>
 
 <p align="center">
-  <a href="https://golt.gitbook.io/aster-ui/"><strong>GitBook 文档</strong></a> · <a href="#快速接入">快速接入</a> · <a href="https://golt.gitbook.io/aster-ui/gallery">图集</a> · <a href="src/main.luau">源码</a>
+  <a href="https://raw.githubusercontent.com/Zhoufuz/AsterUI/main/AsterUI.rbxm"><strong>下载模块</strong></a>&ensp;·&ensp;<a href="#快速接入">快速接入</a>&ensp;·&ensp;<a href="https://golt.gitbook.io/aster-ui/">GitBook</a>&ensp;·&ensp;<a href="docs/gallery.md">图集</a>
 </p>
 
-## 自定义标签栏
-
-**1.9.0** 支持把常用页置顶、拖动标签排序，或把侧栏收起到只显示图标。右键标签可编辑名称、图标和颜色。手机上长按松开打开菜单，长按后拖动调整顺序。
-
-[![折叠后的图标侧栏](docs/screenshots/Aster-Tabs-Icons.jpg)](docs/navigation.md#自定义导航)
-
-[设置导航和保存布局](docs/navigation.md#自定义导航) · [标签编辑器](docs/screenshots/Aster-Tabs-Editor.jpg) · [手机长按菜单](docs/screenshots/Aster-Tabs-MobileMenu.jpg) · [标签页分组](docs/navigation.md#标签页分组)
-
-## 3D 模型预览
-
-**1.7.0** 新增 [ViewportFrame 控件](docs/viewport.md)。拖动模型查看不同角度，点加减按钮缩放，点取景框复位。预览使用独立相机，支持桌面和手机。
-
-[![相机模型的实时预览，右侧可调整自动旋转、光照与背景](docs/screenshots/Aster-Viewport.jpg)](docs/viewport.md)
-
-## 手机布局
-
-**1.6.0** 用主题色标出当前标签，放大分组标题，减淡辅助文字。手机默认使用紧凑布局。竖屏下相邻的短开关可以并排，横屏下两列会用足屏幕宽度。
-
-[![横屏下窗口设置和快捷操作同屏显示](docs/screenshots/Aster-Phone-Landscape.jpg)](docs/compact.md)
-
-同一页 17 项设置，在 Studio 的 iPhone 13 模拟器中，[竖屏](docs/screenshots/Aster-Phone-Portrait.jpg)首屏能完整看到 13 项，横屏能看到 12 项。需要更大的点按区域时，创建窗口时传入 `Density = "Comfortable"`。[查看布局规则](docs/compact.md)
-
-## 控件预览
-
-[Hotkeys 面板](docs/hud.md#快捷键面板) 会为长键名留出一列。滚动时，如果上方的项目被关闭，当前查看的行仍留在原位。给悬浮组件设置 `LayoutFlag`，即可随配置[保存横屏和竖屏布局](docs/hud.md#保存布局)。
-
-[![Hotkeys 默认样式](docs/screenshots/Aster-Hotkeys.png)](docs/hud.md#快捷键面板) [![12 项快捷键中显示前五项](docs/screenshots/Aster-Hotkeys-List.png)](docs/hud.md#运行时调整)
-
-用 `win:Hotkeys({Style = "Glass"})` 启用下图的磨砂样式。标题、控件、通知和输入框支持[富文本与颜色标签](docs/hud.md)。
-
-[![Aster UI 悬浮组件](docs/screenshots/Aster-HUD.jpg)](docs/hud.md)
-
-[![左侧保留完整的窗口设置，右侧依次排列快捷操作和通知样式](docs/screenshots/Aster-Density.jpg)](docs/compact.md)
-
-从 **1.7.1** 起，每个分组始终保持完整。宽屏上，后续分组会整体放入较短的一列。只有一个分组时，控件按创建顺序纵向排列。[了解分组布局](docs/compact.md)
-
-[![调色盘可输入 HEX 和 RGB，多选菜单支持搜索，三条通知各自计时](docs/screenshots/Aster-Components.png)](https://golt.gitbook.io/aster-ui/gallery)
-
-- [颜色选择器](https://golt.gitbook.io/aster-ui/reference/colors)　拖动色板或输入 HEX 和 RGB，确认后应用主题。
-- [多选下拉框](https://golt.gitbook.io/aster-ui/reference/choices)　搜索、批量勾选、限制选择数量，确认前可放弃修改。
-- [通知队列](https://golt.gitbook.io/aster-ui/reference/notifications)　独立计时，支持成功、提示、提醒和错误四种状态。
-- [配置管理](https://golt.gitbook.io/aster-ui/configuration)　导入 JSON 前逐项核对更改，应用后可以撤销或重做。
+**Aster UI 1.9.0** 用一份脚本适配桌面和手机。宽屏可收起侧栏，手机竖屏时各组控件自动排成一列。
 
 ## 快速接入
 
-### 文档
-
-[文档](https://golt.gitbook.io/aster-ui)
-
-### Roblox Studio
-
-1. 下载 [AsterUI.rbxm](https://raw.githubusercontent.com/Zhoufuz/AsterUI/main/AsterUI.rbxm)，在 Studio 中将整个模块导入 `ReplicatedStorage`。升级时替换旧模块，保留新模块下的 `Navigation` 和 `ViewportFrame` 子模块。
-2. 在 `StarterPlayer → StarterPlayerScripts` 中创建 `LocalScript`，用 `require` 导入模块。
+1. 在 Roblox Studio 中将 [AsterUI.rbxm](https://raw.githubusercontent.com/Zhoufuz/AsterUI/main/AsterUI.rbxm) 整体导入 `ReplicatedStorage`，保留 `Navigation` 和 `ViewportFrame` 两个子模块。
+2. 在 `StarterPlayer` 下找到 `StarterPlayerScripts`，新建一个 `LocalScript`。粘贴以下代码后点击 **Play**。
 
 ```luau
-local ui = require(game:GetService("ReplicatedStorage"):WaitForChild("AsterUI"))
+local rs = game.ReplicatedStorage
+local ui = require(
+    rs:WaitForChild("AsterUI")
+)
+
+local win = ui.new()
+local tab = win:Tab("外观", {
+    Icon = "palette",
+})
+local group = tab:Group("窗口")
+
+group:Slider({
+    Label = "不透明度",
+    Min = 35, Max = 100,
+    Default = 87, Unit = "%",
+    Flag = "opacity",
+    Changed = function(n)
+        win:SetGlass(n / 100)
+    end,
+})
+
+group:ColorPicker({
+    Label = "主题色",
+    Flag = "accent",
+    Changed = function(color)
+        win:SetAccent(color)
+    end,
+})
+
+group:Keybind({
+    Label = "窗口显隐",
+    Flag = "windowKey",
+    WindowToggle = true,
+})
 ```
 
-如需自行打包，在仓库根目录运行 `lune run tools/build.luau`。打包脚本会把单文件源码拆成符合 Studio 脚本长度限制的模块，并验证导出结果。
+拖动滑块调整不透明度，点色块更换主题色。点 **None** 后按一个键，即可用它显示或隐藏窗口。再点一次可取消监听，按 <kbd>Backspace</kbd> 或 <kbd>Delete</kbd> 可清除绑定。
 
-### Executor
+<details>
+<summary><strong>Executor 接入</strong></summary>
+
+运行环境需支持 `loadstring` 和 `game:HttpGet`。用下面这行加载 `main` 分支的[单文件源码](src/main.luau)，再接上示例中从 `local win = ui.new()` 开始的代码。
 
 ```luau
 local ui = loadstring(game:HttpGet("https://raw.githubusercontent.com/Zhoufuz/AsterUI/refs/heads/main/src/main.luau"))()
 ```
 
-链接跟随 `main` 分支更新。直接加载需要仓库公开可读，并且运行环境支持 `loadstring` 和 `game:HttpGet`。
+</details>
 
-## 创建第一个窗口
+<details>
+<summary><strong>挂载位置与本地打包</strong></summary>
 
-将这段代码接在任一导入语句后。打开面板后，拖动滑块可以调整窗口的不透明度。
+默认使用 `CoreGui/AsterUI/`。普通客户端无权写入时，窗口和背景会挂到本地玩家的 `PlayerGui`。可以通过 [`Parent`](docs/window.md) 指定父级。
 
-```luau
-local win = ui.new({Name = "Settings", Title = "Aster", Opacity = 0.8})
-local tab = win:Tab("设置")
-local group = tab:Group("窗口", "sliders")
+在仓库根目录运行 `lune run tools/build.luau`，从 [main.luau](src/main.luau) 生成并校验 Studio 模块。升级时替换整个 `AsterUI` 模块。
 
-group:Toggle({
-    Label = "显示投影", Flag = "shadow", Default = true,
-    Changed = function(on) win:SetShadow(on) end,
-})
+</details>
 
-group:Slider({
-    Label = "不透明度", Flag = "opacity",
-    Min = 35, Max = 100, Default = 80, Unit = "%",
-    Changed = function(value) win:SetGlass(value / 100) end,
-})
+## 自定义导航
 
-group:Keybind({
-    Label = "显示或隐藏窗口", Flag = "windowKey", WindowToggle = true,
-})
-```
+<p align="center">
+  <picture>
+    <source media="(max-width: 640px)" srcset="assets/readme/editor-mobile.png">
+    <img src="assets/readme/navigation.png" width="100%" alt="标签导航实拍。展开和收起侧栏、编辑名称与图标、在手机上长按标签打开菜单">
+  </picture>
+</p>
 
-点击 **None** 再按键，绑定窗口显隐快捷键。监听时再次点击可取消，按 <kbd>Backspace</kbd> 或 <kbd>Delete</kbd> 清除绑定。
+- **[整理标签](docs/navigation.md#自定义导航)**　桌面拖动排序，右键打开菜单。手机长按后拖动排序，直接松开则打开菜单。常用页可跨组置顶。
+- **[查找控件](docs/navigation.md#定位到控件)**　点放大镜，搜索页面、控件或关键词。选中结果后，窗口会切页、展开分组并滚动到目标。
+- **[保存布局](docs/navigation.md#保存和恢复布局)**　设置页面 `Id` 和 `Navigation.LayoutFlag`。下次创建好页面后，导入配置即可恢复布局。
 
-## 界面位置
+## 组件速查
 
-默认将主界面和背景放在 `CoreGui/AsterUI/` 下。普通 Roblox 客户端无权写入 `CoreGui` 时，自动使用本地玩家的 `PlayerGui`。传入 `Parent` 可以[指定父级](https://golt.gitbook.io/aster-ui/window)。
+**窗口**　[窗口挂载](docs/window.md) · [分组](docs/navigation.md#标签页分组) · [手机布局](docs/compact.md) · [配置](docs/configuration.md)
+
+**输入**　[文本框](docs/input.md) · [滑块](docs/numeric.md) · [多选菜单](docs/choices.md) · [调色盘](docs/colors.md)
+
+**操作**　[按钮与弹窗](docs/buttons.md) · [按键绑定](docs/keybinds.md) · [通知队列](docs/notifications.md)
+
+**展示**　[3D 预览](docs/viewport.md) · [水印与 Hotkeys](docs/hud.md) · [表格](docs/compact.md)
 
 ---
 
-<p align="center">
-  <a href="https://golt.gitbook.io/aster-ui/reference">组件速查</a> · <a href="https://golt.gitbook.io/aster-ui/window/keybinds">按键绑定</a> · <a href="docs/SUMMARY.md">文档源码</a> · <a href="LICENSE">MIT</a>
-</p>
+[API 速查](docs/reference.md) · [文档目录](docs/SUMMARY.md) · [源码](src/main.luau) · [MIT 许可](LICENSE)
