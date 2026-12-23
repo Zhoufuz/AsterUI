@@ -32,9 +32,9 @@
 
 [![Aster UI 悬浮组件](docs/screenshots/Aster-HUD.jpg)](docs/hud.md)
 
-[![紧凑布局中，长分组的末尾四个控件自动排到短列下方](docs/screenshots/Aster-Density.jpg)](docs/compact.md)
+[![左侧保留完整的窗口设置，右侧依次排列快捷操作和通知样式](docs/screenshots/Aster-Density.jpg)](docs/compact.md)
 
-双列排版会把后续分组放入较短的一列。两列相差较大时，长分组可以拆出完整的控件续排。[了解双列布局](docs/compact.md)
+从 **1.7.1** 起，每个分组始终保持完整。宽屏上，后续分组会整体放入较短的一列。只有一个分组时，控件按创建顺序纵向排列。[了解分组布局](docs/compact.md)
 
 [![调色盘可输入 HEX 和 RGB，多选菜单支持搜索，三条通知各自计时](docs/screenshots/Aster-Components.png)](https://golt.gitbook.io/aster-ui/gallery)
 

@@ -55,7 +55,7 @@ local win = ui.new({
 | `Duration` | `3` | 默认通知停留秒数 |
 | `MaxNotifications` | `3` | 同屏通知上限，取值 1 到 3 |
 | `Density` | `"Compact"` | 桌面和手机默认使用[紧凑布局](compact.md)。设为 `"Comfortable"` 可加大行高，窄屏开关每行一个 |
-| `Balance` | `true` | 允许长分组在短列续排，单个长分组可以内部分成两列。[布局规则](compact.md) |
+| `Balance` | `true` | 允许紧凑布局下相邻的短开关在窄屏并排显示。所有分组始终保持完整。[布局规则](compact.md) |
 | `TransitionTime` | `0.28` | 切页时长，单位为秒，可取 0 到 1。设为 0 只关闭切页过渡 |
 | `Motion` | `true` | 初始动效开关，运行时可用 `win:SetMotion(false)` 关闭 |
 

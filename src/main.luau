@@ -1,4 +1,4 @@
--- Aster UI · v1.7.0 · Client ModuleScript
+-- Aster UI · v1.7.1 · Client ModuleScript
 -- In Roblox Studio, require ReplicatedStorage.AsterUI from a LocalScript.
 local TweenService = game:GetService("TweenService")
 local Players = game:GetService("Players")
@@ -957,96 +957,36 @@ function Page:Select()
 	if self.onSelect then self.onSelect() end
 end
 
--- Full-width content starts a new band. Inside a band, the two columns
--- advance separately. Only whole rows can continue into the other column.
-local function continuation(item,parent)
-	if not item.more then
-		local card=box(parent,"Continuation",px(0,0),full,white,17)
-		card.BackgroundTransparency=.23
-		stroke(card,white,.12,1.2)
-		local _,tint=icon(card,"stack",px(28,18),16,muted)
-		item.owner.window:_bind(tint)
-		text(card,"Heading","",px(46,0),u(1,-62,0,36),19,ink,bold)
-		item.more=card
-	end
-	item.more.Heading.Text=item.frame.Heading.Text.." · 续"
-	return item.more
-end
-
-local function splitRows(item,delta,gap)
-	if not item.owner or not item.balance or delta<106 or item.visibleCount==0 then return end
-	local rows=item.owner.rows
-	local tail,cut,best=0,nil,delta
-	for i=#rows,1,-1 do
-		local r=rows[i]
-		if r.Visible then
-			tail+=r.Size.Y.Offset
-			local diff=math.abs(delta-2*tail-42-gap)
-			if diff<best and tail+42+gap<delta and item.expanded-tail>=item.owner.window.headerHeight+46
-				and not r:GetAttribute("SectionBreak") then
-				cut,best=i,diff
-			end
-		end
-	end
-	if cut and delta-best>=78 then return cut end
-end
-
-local function placeGroup(item,body,x,y,w,split,otherX,otherY,grid)
+-- A group owns its rows for its entire lifetime. Only the card changes columns.
+local function placeGroup(item,x,y,width)
 	local group=item.owner
-	if not group then return item.height,0 end
+	if group.fitters and group.fittedWidth~=width then
+		group.fittedWidth=width
+		for _,fit in pairs(group.fitters) do fit(width) end
+	end
 	local top=group.window.headerHeight
-	local left,right,tail=top,top,36
-	local more=split and continuation(item,body)
-	if item.more then item.more.Visible=split~=nil end
-	local ratio=group.fold and group.fold.Value or 1
+	local nextY=top
 	local switches=group.window.stacked and group.switchWidths
 	local previous
-	for i,r in ipairs(group.rows) do
-		local second=split and i>=split
-		local parent=second and more or item.frame
-		if r.Parent~=parent then r.Parent=parent end
-		if not r.Visible then continue end
-		local h=r.Size.Y.Offset
-		local across=grid and not r:GetAttribute("SectionBreak")
-		local ax,ay=0,left
-		local fits=switches and switches[r] and switches[r]+100<=w/2
+	for _,row in ipairs(group.rows) do
+		if not row.Visible then continue end
+		local h=row.Size.Y.Offset
+		local fits=switches and switches[row] and switches[row]+100<=width/2
 		if fits and previous then
-			-- Both switches retain a full-height independent touch target.
+			-- Two adjacent short switches can share a row on narrow screens.
 			previous.Size=u(.5,0,0,h)
-			ax,ay,across=w/2,left-h,true
+			row.Position,row.Size=px(width/2,nextY-h),u(.5,0,0,h)
 			previous=nil
-		elseif second then
-			ay=tail
-			tail+=h
-		elseif across then
-			if right<left then ax,ay=w/2,right right+=h else left+=h end
 		else
-			ay=math.max(left,right)
-			left,right=ay+h,ay+h
-			previous=fits and r or nil
+			row.Position,row.Size=px(0,nextY),u(1,0,0,h)
+			nextY+=h
+			previous=fits and row or nil
 		end
-		r.Position=px(ax,ay)
-		r.Size=u(across and .5 or 1,0,0,h)
 	end
-	local height=top+6+math.round((math.max(left,right)-top)*ratio)
-	item.frame.Position,item.frame.Size=px(x,y),px(w,height)
-	if more then
-		local otherHeight=math.round((tail+6)*ratio)
-		more.ClipsDescendants=ratio<1
-		more.Visible=otherHeight>0
-		more.Position,more.Size=px(otherX,otherY),px(w,otherHeight)
-		return height,otherHeight
-	end
-	return height,0
-end
-
--- Resolve width-dependent heights before choosing a column or splitting a group.
-local function fitRows(item,width)
-	local group=item.owner
-	if not group or not group.fitters or group.fittedWidth==width then return end
-	group.fittedWidth=width
-	for _,fit in pairs(group.fitters) do fit(width) end
-	group:_measure()
+	local ratio=group.fold and group.fold.Value or 1
+	item.height=top+6+math.round((nextY-top)*ratio)
+	item.frame.Position,item.frame.Size=px(x,y),px(width,item.height)
+	return item.height
 end
 
 function Page:_arrange(width)
@@ -1069,35 +1009,14 @@ function Page:_arrange(width)
 			while items[stop] and items[stop].group and not items[stop].full do stop+=1 end
 		end
 		if stop==i+1 then
-			local grid=not win.stacked and not first.full and win.balance and first.balance and (first.visibleCount or 0)>=4
-			fitRows(first,grid and self.width/2 or self.width)
-			y+=placeGroup(first,self.body,3,y,self.width,nil,nil,nil,grid)+gap
+			y+=placeGroup(first,3,y,self.width)+gap
 		else
-			local bottom,last={y,y},{}
+			local bottom={y,y}
 			for j=i,stop-1 do
 				local item=items[j]
-				fitRows(item,w)
 				local col=bottom[1]<=bottom[2] and 1 or 2
 				item.col,item.top=col,bottom[col]
-				bottom[col]+=item.height+gap
-				last[col]=item
-			end
-			-- Split using expanded heights so the continuation retracts together
-			-- with its parent instead of jumping back into the first column.
-			local a,b=last[1],last[2]
-			local delta=a.top+(a.expanded or a.height)-b.top-(b.expanded or b.height)
-			local long=delta>=0 and 1 or 2
-			local short=3-long
-			local cut=win.balance and splitRows(last[long],math.abs(delta),gap) or nil
-			for j=i,stop-1 do
-				local item=items[j]
-				local split=item==last[long] and cut or nil
-				local h,tail=placeGroup(item,self.body,3+(item.col-1)*(w+gap),item.top,w,
-					split,3+(short-1)*(w+gap),bottom[short],false)
-				if split then
-					bottom[long]=item.top+h+gap
-					bottom[short]+=tail+gap
-				end
+				bottom[col]+=placeGroup(item,3+(col-1)*(w+gap),item.top,w)+gap
 			end
 			y=math.max(bottom[1],bottom[2])
 		end
@@ -1145,20 +1064,6 @@ function Page:Group(title,symbol,opts)
 	return g
 end
 
-function Group:_measure()
-	local top=self.window.headerHeight
-	local y,count=top,0
-	local ratio=self.fold and self.fold.Value or (self.collapsed and 0 or 1)
-	for _,r in ipairs(self.rows) do
-		r.Visible=(ratio>0 or not self.collapsed) and not r:GetAttribute("Hidden")
-		if r.Visible then y+=r.Size.Y.Offset count+=1 end
-	end
-	self.frame.ClipsDescendants=ratio<1
-	self.item.expanded=y+6
-	self.item.visibleCount=count
-	self.item.height=top+6+math.round((y-top)*ratio)
-end
-
 function Group:_refit(row)
 	if self.fitters and self.fitters[row] then
 		self.fittedWidth=nil
@@ -1167,7 +1072,11 @@ function Group:_refit(row)
 end
 
 function Group:_flow()
-	self:_measure()
+	local ratio=self.fold and self.fold.Value or (self.collapsed and 0 or 1)
+	for _,row in ipairs(self.rows) do
+		row.Visible=(ratio>0 or not self.collapsed) and not row:GetAttribute("Hidden")
+	end
+	self.frame.ClipsDescendants=ratio<1
 	self.page:_arrange()
 end
 
@@ -1175,7 +1084,7 @@ function Group:Collapse(value,instant)
 	self.collapsed=value==true
 	if value and self.window.holding and self.window.holding.group==self then self.window.holding:Cancel() end
 	local focused=game:GetService("UserInputService"):GetFocusedTextBox()
-	if value and focused and (focused:IsDescendantOf(self.frame) or (self.item.more and focused:IsDescendantOf(self.item.more))) then focused:ReleaseFocus() end
+	if value and focused and focused:IsDescendantOf(self.frame) then focused:ReleaseFocus() end
 	if value and self.window.colorOwner and self.window.colorOwner.group==self then self.window.colorOwner:Close() end
 	if value and self.window.popupOwner and self.window.popupOwner.group==self then
 		self.window:_dismissPopup()
@@ -1193,7 +1102,6 @@ end
 function Group:_row(opts,height)
 	local y=self.item.height-6
 	local h=height or self.window.rowHeight
-	self.item.height+=h
 	self.count+=1
 	local r=box(self.frame,opts.Id or ("Row"..self.count),px(0,y),u(1,0,0,h))
 	box(r,"Divider",px(20,0),u(1,-40,0,1),line).BackgroundTransparency=.74
@@ -2486,8 +2394,6 @@ end
 
 function Group:Divider(label)
 	local row,t=self:_row({Label=label or "",Searchable=false},label and 40 or 12)
-	row:SetAttribute("SectionBreak",true)
-	self:_flow()
 	t.Size=u(1,-40,1,0)
 	t.TextSize,t.Font,t.TextColor3=15,bold,subtle
 	return row
@@ -5535,6 +5441,6 @@ function Window:Hotkeys(opts)
 end
 Window.HotKeys=Window.Hotkeys
 
-UI.Version="1.7.0"
+UI.Version="1.7.1"
 UI.Icon=icon
 return UI

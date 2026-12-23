@@ -14,19 +14,18 @@
 
 ![竖屏中同时显示五个标签、十项窗口设置和三项快捷操作](screenshots/Aster-Phone-Portrait.jpg)
 
-## 让短列用上空白区域
+## 分组布局
 
-![窗口设置有十个控件，快捷操作只有一个。右下角接着显示窗口设置的最后四项。](screenshots/Aster-Density.jpg)
+![窗口设置的十个控件都在左侧，快捷操作和通知样式两个分组位于右侧](screenshots/Aster-Density.jpg)
 
-宽屏下，后续分组会排在较短的一列。两列仍相差较大时，末尾的长分组可以把完整的控件移到另一列，用原分组名和「续」标示。折叠原分组会同时收起两处内容。转到窄屏后，续排的控件回到原分组。
+从 1.7.1 起，布局以整个分组为单位。宽屏下，前两个分组左右并排，后续分组整体放在较短的一列。控件始终留在原组内，按创建顺序排列。两列高度不同时，短列下方可能留白。
 
-只有一个分组且至少有四个可见控件时，宽屏下可以在分组内部分两列。`page:Custom()` 和页脚始终从两列下方开始。
+单个分组占满可用宽度。窄屏下，各组按创建顺序上下排列。`page:Custom()` 和页脚始终从两列下方开始。
 
 ```luau
 local win = ui.new({
     Title = "Aster",
     Density = "Compact",
-    Balance = true,
     TransitionTime = 0.28,
 })
 local tab = win:Tab("偏好")
@@ -35,7 +34,7 @@ local right = tab:Group("主题", "bookmark")
 ```
 
 - `Density = "Comfortable"` 保留较大的点按区域和分组间距，窄屏开关每行一个。
-- `Balance = false` 关闭续排、分组内双列和窄屏开关并排。后续分组仍优先放进短列。也可以在 `Group` 的第三个参数中只为一个分组关闭这些行为。
+- `Balance = false` 关闭窄屏下相邻短开关的并排显示。可以在窗口或 `Group` 的第三个参数中设置。此选项只影响窄屏开关。
 - `FullWidth = true` 让一个分组独占整行，适用于长文或较宽的表格。
 - `TransitionTime` 范围为 0 到 1 秒。设为 0 可直接切页。快速切换标签时保留每页的滚动位置。调用 `win:SetMotion(false)` 会结束正在进行的切页和折叠。
 
