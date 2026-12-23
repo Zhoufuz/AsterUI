@@ -52,6 +52,73 @@ description: 从窗口到控件，按用途查找创建方法、返回值和更�
 | `Summary` | 带图标色块的摘要行。指定 Label、Text、Color、Icon，后续用 `:Set(title, description, color)` 更新。 |
 | `Value`、`Paragraph`、`Divider` | Value 返回 TextLabel，直接更新 Text。Paragraph 用 Set 更新正文。Divider 直接传分隔文字。 |
 
+## 控件提示
+
+在创建控件时传入 `Tooltip`。鼠标悬停 0.38 秒或用手指长按 0.52 秒后显示。查看说明后松手，这次长按不会切换开关、打开下拉菜单或执行按钮。手机端松手后提示保留 2.6 秒，轻点其他位置、滚动页面或切换标签会提前关闭。
+
+![桌面端悬停在不透明度滑块上，显示带标题、图标和富文本的说明](screenshots/Aster-Tooltip-Desktop.jpg)
+
+把下面的例子接在[创建设置面板](guide.md#创建设置面板)之后。
+
+```luau
+local blur = group:Toggle({
+    Label = "背景虚化",
+    Tooltip = "柔化窗口背后的场景，方便阅读。",
+})
+
+local opacity = group:Slider({
+    Label = "窗口透明度",
+    Min = 0, Max = 65, Default = 10, Unit = "%",
+    Tooltip = {
+        Title = "窗口透明度", Icon = "eye",
+        Text = '调高数值可以看清背景。建议使用 <font color="#92C4FF">5% 到 20%</font>。',
+        Placement = "Top", MaxWidth = 260,
+    },
+    Changed = function(n) win:SetGlass(1 - n/100) end,
+})
+```
+
+`Tooltip` 可以是字符串，或包含 `Text` 的表。标题 `Title` 和正文 `Text` 支持富文本。主按钮与 `Secondary` 可以分别填写 `Tooltip`。长按确认按钮会额外显示一个说明按钮，点击它可以单独查看提示。滑块轨道、输入区、开关滑钮和 3D 预览中的拖动手势保留原功能，在手机上长按控件名称查看提示。
+
+{% tabs %}
+{% tab title="更新控件" %}
+```luau
+blur:SetTooltip({Title = "背景", Text = "关闭后恢复清晰画面。", Theme = "Light"})
+local spec = blur:GetTooltip()
+blur:ShowTooltip()
+-- 需要关闭时调用 blur:HideTooltip()
+-- 要移除说明，调用 blur:SetTooltip(nil)
+```
+
+`GetTooltip()` 返回控件设置的副本，未设置时返回 `nil`。`ShowTooltip()` 在目标可见时立即显示。对于直接返回实例的控件，可以用 `win:SetTooltip(guiObject, "说明")` 绑定到窗口内的对象，例如 `Value` 返回的文字标签。自定义按钮的点击逻辑由你的脚本处理。
+{% endtab %}
+{% tab title="窗口默认值" %}
+```luau
+win:SetTooltips({
+    Delay = 0.3, TouchDelay = 0.55, TouchDuration = 3,
+    Theme = "Dark", Placement = "Auto", MaxWidth = 300, TextSize = 15,
+})
+-- 关闭或恢复所有控件提示
+win:SetTooltips(false)
+win:SetTooltips(true)
+```
+
+也可以在 `ui.new` 中传入 `Tooltips` 表或布尔值。单独给控件设置的样式优先。图标侧栏的标签名称由 `Navigation.Tooltips` 独立控制。
+{% endtab %}
+{% tab title="手机长按" %}
+![长按主题色标签，浅色提示卡在上方显示](screenshots/Aster-Tooltip-Phone.jpg)
+{% endtab %}
+{% endtabs %}
+
+| 选项 | 默认值 | 说明 |
+| --- | --- | --- |
+| `Theme`、`Accent` | `Dark`、跟随窗口 | 浅色可选 `Light`。强调色传入 `Color3` |
+| `Icon` | 带标题时显示信息图标 | 内置图标名、图片 ID 或 `false` |
+| `Placement` | `Auto` | 支持 `Top`、`Bottom`、`Left`、`Right`。空间不足时自动换边 |
+| `MaxWidth`、`TextSize` | 292、15 | 宽度上限 120 到 600，正文字号 12 到 22 |
+| `Delay`、`TouchDelay` | 0.38、0.52 | 单位为秒。悬停允许 0 到 5，长按允许 0.25 到 3 |
+| `TouchDuration` | 2.6 | 松手后保留 0 到 15 秒。设为 0 则立即关闭 |
+
 ## 读取和更新控件
 
 表中的值类型指调用 `:Get()` 后读到的值。除特别说明外，组件挂在 Group 上，传入包含 `Label` 的参数表。值控件用 `Default` 初始化，用 `Changed=function(value, previous) ... end` 接收变化。支持 `:Get()`、`:Set(v)`、`:Set(v,true)` 静默设置、`:Reset()`、`:SetVisible(bool)`、`:SetEnabled(bool)`。初始值不会触发 Changed。

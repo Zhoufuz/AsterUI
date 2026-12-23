@@ -11,7 +11,7 @@ description: 在客户端导入模块，创建一个可以调节不透明度、�
 {% tabs %}
 {% tab title="Roblox Studio" %}
 1. 下载 [AsterUI.rbxm](https://raw.githubusercontent.com/Zhoufuz/AsterUI/main/AsterUI.rbxm)。请使用打包好的模型，单文件源码超过了 Studio 的单脚本长度限制。
-2. 在 Studio 的资源管理器中右键点击 `ReplicatedStorage`，选择从文件插入，选中刚下载的模型。确认其中只有一个名为 `AsterUI` 的模块，并保留它下面的 `Navigation`、`ViewportFrame`、`Watermark` 三个子模块。升级时请替换整个旧模块。
+2. 在 Studio 的资源管理器中右键点击 `ReplicatedStorage`，选择从文件插入，选中刚下载的模型。确认其中只有一个名为 `AsterUI` 的模块，并保留它下面的 `Navigation`、`ViewportFrame`、`Watermark`、`Tooltips` 四个子模块。升级时请替换整个旧模块。
 3. 在 `StarterPlayer → StarterPlayerScripts` 下创建 `LocalScript`，写入以下代码。
 
 ```luau
@@ -70,7 +70,7 @@ group:Button({
 
 ## 常见问题
 
-- **一直停在导入语句**　检查 `ReplicatedStorage` 的直接子级是否有 `AsterUI`，以及模型中的三个子模块是否完整。
+- **一直停在导入语句**　检查 `ReplicatedStorage` 的直接子级是否有 `AsterUI`，以及模型中的四个子模块是否完整。
 - **运行后没有显示窗口**　确认使用 `LocalScript` 并启动客户端测试。默认位置和自定义父级见[窗口与挂载](window.md)。
 - **希望收起窗口后保留信息**　添加[水印](watermark.md)或[快捷操作](hud.md)。要用键盘重新打开，请先[设置显隐键](keybinds.md)。
 

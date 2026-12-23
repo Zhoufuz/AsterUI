@@ -60,6 +60,7 @@ local win = ui.new({
 | `Density` | `"Compact"` | 桌面和手机默认使用[紧凑布局](compact.md)。设为 `"Comfortable"` 可加大行高，窄屏开关每行一个 |
 | `Balance` | `true` | 允许紧凑布局下相邻的短开关在窄屏并排显示。所有分组始终保持完整。[布局规则](compact.md) |
 | `TransitionTime` | `0.28` | 切页时长，单位为秒，可取 0 到 1。设为 0 只关闭切页过渡 |
+| [`Tooltips`](reference.md#控件提示) | `true` | 为控件设置统一的提示样式、悬停和长按延迟。传 `false` 暂停所有控件提示 |
 | `Motion` | `true` | 初始动效开关，运行时可用 `win:SetMotion(false)` 关闭 |
 
 ## 控制与清理

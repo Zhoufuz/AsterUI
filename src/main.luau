@@ -1,4 +1,4 @@
--- Aster UI · v1.11.0 · Client ModuleScript
+-- Aster UI · v1.12.0 · Client ModuleScript
 -- In Roblox Studio, require ReplicatedStorage.AsterUI from a LocalScript.
 local TweenService = game:GetService("TweenService")
 local Players = game:GetService("Players")
@@ -272,6 +272,7 @@ function Window:SetMotion(enabled)
 	self.speed=enabled and .17 or 0
 	self.gui:SetAttribute("ReducedMotion",not enabled)
 	self.backGui:SetAttribute("ReducedMotion",not enabled)
+	if not enabled and self.tipCard then self:HideTooltip(true) end
 	if self.watermark then self:_refreshHUD() end
 	if not enabled and self.deck then
 		self:_settlePages()
@@ -301,6 +302,7 @@ end
 function Window:_dismissPopup()
 	self:_stopTabGesture(false)
 	self:_hideTabHint()
+	self:HideTooltip(true)
 	if self.holding then self.holding:Cancel() end
 	self:CancelListening()
 	local close=self.popupCleanup
@@ -369,6 +371,392 @@ end
 function Window:Destroy()
 	self.gui:Destroy()
 end
+
+-- Consume only the touch that actually opened a tooltip, never the next tap.
+local consumedTouches=setmetatable({},{__mode="k"})
+local function onActivate(b,callback)
+	b.Activated:Connect(function(io,...)
+		if not consumedTouches[io] then callback(io,...) end
+	end)
+end
+
+-- @studio Tooltips Window,consumedTouches,box,px,u,pct,icon,new,stroke,text,move,hex,ink,muted,white,bold,regular,plain,rich
+-- One floating help card per window. Only an active target watches layout and input.
+local input=game:GetService("UserInputService")
+local measure=game:GetService("TextService")
+local options={Enabled=true,Delay=.38,TouchDelay=.52,TouchDuration=2.6,MaxWidth=292,TextSize=15,Theme="Dark",Placement="Auto"}
+local limits={Delay={0,5},TouchDelay={.25,3},TouchDuration={0,15},MaxWidth={120,600},TextSize={12,22}}
+local placements={Auto=true,Top=true,Bottom=true,Left=true,Right=true}
+local function checked(value,defaults)
+	if not defaults and (value==nil or value==false or value=="") then return nil end
+	if defaults and type(value)=="boolean" then value={Enabled=value} end
+	if not defaults and type(value)=="string" then value={Text=value} end
+	assert(type(value)=="table","Expected tooltip options")
+	local result=table.clone(defaults or {})
+	for k,v in pairs(value) do result[k]=v end
+	if not defaults then
+		assert(type(result.Text)=="string" and result.Text~="","Tooltip needs Text")
+		assert(result.Title==nil or type(result.Title)=="string","Expected tooltip Title")
+	end
+	for k,b in pairs(limits) do
+		local v=result[k]
+		assert(v==nil or (type(v)=="number" and v>=b[1] and v<=b[2]),"Invalid tooltip "..k)
+	end
+	assert(result.Enabled==nil or type(result.Enabled)=="boolean","Expected boolean Enabled")
+	assert(result.Theme==nil or result.Theme=="Light" or result.Theme=="Dark","Invalid tooltip Theme")
+	assert(placements[result.Placement or "Auto"],"Invalid tooltip Placement")
+	assert(result.Icon==nil or result.Icon==false or type(result.Icon)=="string" or type(result.Icon)=="number","Invalid tooltip Icon")
+	assert(result.Accent==nil or typeof(result.Accent)=="Color3","Invalid tooltip Accent")
+	return result
+end
+
+local function available(win,target)
+	if win.dead or win.mini or not win.gui.Enabled or not win.frame.Visible or win.popup or #win.layers>0
+		or win.listening or win.holding or win.tabGesture or input:GetFocusedTextBox() then return false end
+	if not target:IsDescendantOf(win.safe) or target.AbsoluteSize.X<1 or target.AbsoluteSize.Y<1 then return false end
+	local a=target.AbsolutePosition
+	local b=a+target.AbsoluteSize
+	local p=target
+	while p and p~=win.gui do
+		if p:IsA("GuiObject") then
+			if not p.Visible then return false end
+			if p.ClipsDescendants or p==win.safe then
+				local lo=p.AbsolutePosition
+				local hi=lo+p.AbsoluteSize
+				a,b=a:Max(lo),b:Min(hi)
+				if b.X<=a.X or b.Y<=a.Y then return false end
+			end
+		end
+		p=p.Parent
+	end
+	return true,a-win.safe.AbsolutePosition,b-win.safe.AbsolutePosition
+end
+
+local function makeCard(win)
+	local root=box(win.safe,"Tooltip",px(0,0),px(1,1))
+	root.Visible,root.Interactable,root.ZIndex=false,false,36
+	local scale=new("UIScale",root,{Scale=1})
+	local shadow=box(root,"Shadow",px(5,8),u(1,-10,1,-10),ink,14)
+	shadow.BackgroundTransparency=.88
+	local pointer=box(root,"Pointer",px(0,0),px(11,11),ink,2)
+	pointer.Rotation=45
+	pointer.AnchorPoint=Vector2.new(.5,.5)
+	local panel=box(root,"Panel",px(6,5),u(1,-12,1,-12),ink,13)
+	local edge=stroke(panel,white,.8,1)
+	local badge=box(panel,"Badge",px(12,10),px(26,26),white,9,"CanvasGroup")
+	local title=text(panel,"Title","",px(12,9),px(1,24),16,white,bold)
+	local body=text(panel,"Text","",px(12,10),px(1,24),15,white,regular)
+	body.TextWrapped=true
+	body.TextYAlignment=Enum.TextYAlignment.Top
+	return {root=root,shadow=shadow,pointer=pointer,scale=scale,panel=panel,edge=edge,badge=badge,title=title,body=body}
+end
+
+local function dimensions(str,size,font,width)
+	local content=plain(rich(str):gsub("<br%s*/>","\n"))
+	local result=measure:GetTextSize(content,size,font,Vector2.new(width,10000))
+	return math.ceil(result.X),math.ceil(result.Y)
+end
+
+-- Animate native text directly so glyphs stay sharp at fractional window scales.
+local function transition(card,t,hide)
+	local alpha=hide and 1 or 0
+	move(card.shadow,t,{BackgroundTransparency=hide and 1 or .89})
+	move(card.edge,t,{Transparency=hide and 1 or card.border})
+	move(card.badge,t,{GroupTransparency=alpha})
+	move(card.title,t,{TextTransparency=alpha})
+	move(card.body,t,{TextTransparency=alpha})
+	move(card.pointer,t,{BackgroundTransparency=alpha})
+	return move(card.panel,t,{BackgroundTransparency=alpha})
+end
+
+local function present(win,s)
+	local ok,a,b=available(win,s.target)
+	if not ok or s~=win.tipSession then return false end
+	local opts=s.options
+	local card=win.tipCard or makeCard(win)
+	win.tipCard=card
+	local scale=math.clamp(win.scale.Scale,.92,1.12)
+	local bounds=win.safe.AbsoluteSize/scale
+	if bounds.X<108 or bounds.Y<70 then return false end
+	a,b=a/scale,b/scale
+	local maxWidth=math.min(opts.MaxWidth,math.floor(bounds.X)-24)
+	local title=opts.Title or ""
+	local heading=title~=""
+	local symbol=opts.Icon
+	if symbol==nil and heading then symbol="info" end
+	local lead=symbol and 47 or 14
+	local left=heading and 14 or lead
+	local size=opts.TextSize
+	local tw=dimensions(title,17,bold,4096)
+	local bw=dimensions(opts.Text,size,regular,4096)
+	local w=math.min(maxWidth,math.max(64,tw+lead+16,bw+left+18))
+	local _,bh=dimensions(opts.Text,size,regular,w-left-15)
+	local top=heading and (symbol and 42 or 34) or 10
+	local h=math.min(math.floor(bounds.Y)-24,math.max(symbol and 46 or 38,top+bh+13))
+	local dark=opts.Theme=="Dark"
+	local accent=opts.Accent or win.accent
+	local bg=dark and hex("14203C") or hex("FCFDFF")
+	local fg=dark and white or ink
+	card.panel.BackgroundColor3=bg
+	card.edge.Color=dark and white or accent
+	card.border=dark and .82 or .72
+	card.pointer.BackgroundColor3=bg
+	card.badge.Visible=not not symbol
+	if symbol then
+		local tint=dark and accent:Lerp(white,.54) or accent:Lerp(ink,.18)
+		card.badge.BackgroundColor3=bg:Lerp(accent,dark and .37 or .12)
+		if card.symbol~=symbol then
+			if card.glyph then card.glyph:Destroy() end
+			card.glyph,card.tint=icon(card.badge,symbol,pct(.5,.5),17,tint)
+			card.symbol=symbol
+		end
+		card.tint(tint)
+		card.badge.Position=px(12,heading and 10 or math.round((h-26)/2))
+	end
+	card.title.Visible=heading
+	card.title.Text,card.title.TextColor3=title,fg
+	card.title.Position,card.title.Size=px(lead,symbol and 10 or 7),px(w-lead-12,26)
+	card.body.TextColor3=heading and (dark and hex("D7E4FA") or muted) or fg
+	card.body.TextSize,card.body.Text=size,opts.Text
+	card.body.Position,card.body.Size=px(left,top),px(w-left-12,h-top-8)
+	if not heading then card.body.TextYAlignment=Enum.TextYAlignment.Center else card.body.TextYAlignment=Enum.TextYAlignment.Top end
+
+	local mid=(a+b)/2
+	local gap=s.touch and 17 or 9
+	local space={Top=a.Y-h-gap,Bottom=bounds.Y-b.Y-h-gap,Left=a.X-w-gap,Right=bounds.X-b.X-w-gap}
+	local side=opts.Placement
+	if side=="Auto" or space[side]<8 then
+		side="Top"
+		for _,candidate in ipairs({"Top","Bottom","Right","Left"}) do
+			if space[candidate]>=8 then side=candidate break end
+			if space[candidate]>space[side] then side=candidate end
+		end
+	end
+	local x,y=mid.X-w/2,mid.Y-h/2
+	if side=="Top" then y=a.Y-gap-h
+	elseif side=="Bottom" then y=b.Y+gap
+	elseif side=="Left" then x=a.X-gap-w
+	else x=b.X+gap end
+	x=math.clamp(x,8,bounds.X-w-8)
+	y=math.clamp(y,8,bounds.Y-h-8)
+	local dx=math.clamp(mid.X-x,15,w-15)
+	local dy=math.clamp(mid.Y-y,15,h-15)
+	if side=="Top" then dy=h-1 elseif side=="Bottom" then dy=1
+	elseif side=="Left" then dx=w-1 else dx=1 end
+	card.pointer.Position=px(dx+6,dy+5)
+	card.pointer.Visible=space[side]>=8
+	local pos=px(math.round((x-6)*scale),math.round((y-5)*scale))
+	local root=card.root
+	card.scale.Scale=scale
+	root.Size=px(w+12,h+12)
+	move(root,0,{Position=pos+px(0,side=="Bottom" and -4 or 4)})
+	transition(card,0,true)
+	root.Visible=true
+	transition(card,win.speed*.85,false)
+	move(root,win.speed*.85,{Position=pos})
+	return true
+end
+
+function Window:HideTooltip(instant)
+	local s=self.tipSession
+	self.tipSession=nil
+	if s then
+		for _,connection in ipairs(s.signals) do connection:Disconnect() end
+		if s.timer then task.cancel(s.timer) end
+	end
+	local root=self.tipCard and self.tipCard.root
+	if not root or not root.Visible or self.dead then return self end
+	local tween=transition(self.tipCard,instant and 0 or self.speed*.58,true)
+	if tween then
+		tween.Completed:Once(function(state)
+			if state==Enum.PlaybackState.Completed and not self.dead and not (self.tipSession and self.tipSession.open) then root.Visible=false end
+		end)
+	else root.Visible=false end
+	return self
+end
+
+-- Long presses on editors, draggable surfaces and hold-to-confirm buttons
+-- belong to those controls. A press on the label can still open their help.
+local function ownsTouch(target,point)
+	for _,obj in ipairs(target:GetDescendants()) do
+		local node
+		if obj:IsA("UIDragDetector") and obj.Enabled then node=obj.Parent
+		elseif obj:IsA("TextBox") then node=obj.Parent
+		elseif obj:IsA("GuiButton") and obj.Name=="Hold" then node=obj end
+		if node and node:IsA("GuiObject") and node.Visible then
+			local a=node.AbsolutePosition
+			local b=a+node.AbsoluteSize
+			if point.X>=a.X and point.Y>=a.Y and point.X<b.X and point.Y<b.Y then return true end
+		end
+	end
+	return false
+end
+
+function Window:_startTooltip(target,touch,manual)
+	local record=self.tips and self.tips[target]
+	if not record or not self.tipDefaults.Enabled or record.spec.Enabled==false then return false end
+	if not manual and not touch and (input.PreferredInput==Enum.PreferredInput.Touch
+		or input:IsMouseButtonPressed(Enum.UserInputType.MouseButton1)) then return false end
+	if not available(self,target) then return false end
+	if touch and ownsTouch(target,touch.Position) then return false end
+	local old=self.tipSession
+	if old and not manual and old.target:IsDescendantOf(target) then return false end
+	self:HideTooltip(true)
+	self:_hideTabHint()
+	local opts=table.clone(self.tipDefaults)
+	for k,v in pairs(record.spec) do opts[k]=v end
+	local s={target=target,touch=touch,manual=manual,signals={},options=opts}
+	self.tipSession=s
+	local function watch(signal,callback)
+		table.insert(s.signals,signal:Connect(callback))
+	end
+	local function close()
+		if self.tipSession==s then self:HideTooltip() end
+	end
+	local function expire()
+		if s.open and s.options.TouchDuration>0 then
+			s.timer=task.delay(s.options.TouchDuration,function() s.timer=nil close() end)
+		else close() end
+	end
+	local function show()
+		s.timer=nil
+		if self.tipSession~=s then return end
+		if not present(self,s) then close() return end
+		s.open=true
+		if touch then consumedTouches[touch]=true end
+		if manual and input.PreferredInput==Enum.PreferredInput.Touch then expire() end
+	end
+	watch(target:GetPropertyChangedSignal("AbsolutePosition"),close)
+	watch(target:GetPropertyChangedSignal("AbsoluteSize"),close)
+	watch(target:GetPropertyChangedSignal("Visible"),close)
+	watch(input.WindowFocusReleased,close)
+	watch(input.TextBoxFocused,close)
+	watch(input.InputBegan,function(io) if io~=touch then close() end end)
+	if touch then
+		local start=touch.Position
+		watch(touch.Changed,function()
+			if self.tipSession~=s or s.released then return end
+			local state=touch.UserInputState
+			if state==Enum.UserInputState.Cancel or (touch.Position-start).Magnitude>9 then
+				close()
+			elseif state==Enum.UserInputState.End then
+				s.released=true
+				expire()
+			end
+		end)
+	end
+	local delay=touch and opts.TouchDelay or opts.Delay
+	if manual or delay==0 then show() else s.timer=task.delay(delay,show) end
+	return true
+end
+
+function Window:SetTooltips(value)
+	self.tipDefaults=checked(value,self.tipDefaults or options)
+	if self.gui then self.gui:SetAttribute("TooltipsEnabled",self.tipDefaults.Enabled) end
+	self:HideTooltip(true)
+	return self
+end
+
+-- A GuiButton receives the touch before its parent row. Resolve from the
+-- actual hit list once per press, including controls with nested buttons.
+local function touchTarget(win,point)
+	local parent=win.gui:FindFirstAncestorWhichIsA("BasePlayerGui")
+	if parent then
+		local ok,hits=pcall(parent.GetGuiObjectsAtPosition,parent,point.X,point.Y)
+		if ok then
+			for _,node in ipairs(hits) do
+				if node:IsDescendantOf(win.gui) then
+					if win.tips[node] then return node end
+					if node==win.frame then break end
+				elseif node.Active and node.Visible then return nil end
+			end
+			return nil
+		end
+	end
+	-- Custom mounts without a BasePlayerGui use the visible intersection.
+	local selected
+	for node in pairs(win.tips) do
+		local ok,a,b=available(win,node)
+		if ok then
+			local p=win.safe.AbsolutePosition
+			if point.X>=p.X+a.X and point.X<p.X+b.X and point.Y>=p.Y+a.Y and point.Y<p.Y+b.Y
+				and (not selected or node:IsDescendantOf(selected)) then selected=node end
+		end
+	end
+	return selected
+end
+
+local function bindTouch(win)
+	local conn=input.InputBegan:Connect(function(io)
+		if io.UserInputType~=Enum.UserInputType.Touch or win.dead or not win.tipDefaults.Enabled
+			or not win.frame.Visible or not next(win.tips) or win.popup or #win.layers>0 then return end
+		local target=touchTarget(win,io.Position)
+		if target then win:_startTooltip(target,io) end
+	end)
+	win.gui.Destroying:Connect(function() conn:Disconnect() end)
+end
+
+function Window:SetTooltip(target,value)
+	assert(typeof(target)=="Instance" and target:IsA("GuiObject") and target:IsDescendantOf(self.safe),"Expected a GUI object in this window")
+	local spec=checked(value)
+	local record=self.tips and self.tips[target]
+	local active=self.tipSession and self.tipSession.target==target
+	if active and (not spec or spec.Enabled==false) then self:HideTooltip(true) end
+	if not spec then
+		if record then
+			for _,conn in ipairs(record.signals) do conn:Disconnect() end
+			self.tips[target]=nil
+		end
+		return self
+	end
+	if not record then
+		if not self.tips then self.tips={} bindTouch(self) end
+		record={signals={}}
+		self.tips[target]=record
+		local function listen(signal,callback)
+			table.insert(record.signals,signal:Connect(callback))
+		end
+		listen(target.MouseEnter,function()
+			record.hovered=true
+			self:_startTooltip(target)
+		end)
+		listen(target.MouseLeave,function()
+			record.hovered=false
+			local s=self.tipSession
+			if not s or s.target~=target or s.touch or s.manual then return end
+			self:HideTooltip()
+			local parent=target.Parent
+			if parent and self.tips[parent] then
+				task.defer(function()
+					local outer=self.tips[parent]
+					if not self.dead and outer and outer.hovered and not self.tipSession then self:_startTooltip(parent) end
+				end)
+			end
+		end)
+		listen(target.Destroying,function()
+			if self.tipSession and self.tipSession.target==target then self:HideTooltip(true) end
+			self.tips[target]=nil
+		end)
+	end
+	record.spec=spec
+	if active and self.tipSession then
+		local s=self.tipSession
+		s.options=table.clone(self.tipDefaults)
+		for k,v in pairs(spec) do s.options[k]=v end
+		if s.open and not present(self,s) then self:HideTooltip(true) end
+	end
+	return self
+end
+
+function Window:GetTooltip(target)
+	local r=self.tips and self.tips[target]
+	return r and table.clone(r.spec) or nil
+end
+
+function Window:ShowTooltip(target)
+	return self:_startTooltip(target,nil,true)
+end
+-- @endstudio
 
 -- The queue belongs to the window, but lives outside the draggable frame.
 -- Only visible entries spend their timeout. Each handle can also be closed manually.
@@ -950,6 +1338,7 @@ end
 
 function Window:_showTabHint(page)
 	if not self.iconRail or not self.navigation.Tooltips or inputService.PreferredInput==Enum.PreferredInput.Touch then return end
+	if self.tipSession then self:HideTooltip(true) end
 	self.hintPage=page
 	task.delay(.14,function()
 		if self.dead or self.hintPage~=page or self.tabGesture or self.popup or #self.layers>0 or not self.iconRail then return end
@@ -1822,6 +2211,7 @@ function UI.new(config)
 	local self=setmetatable({pages={},visits={},undo={},redo={},recentColors={},layers={},flags={},flagOrder={},usedKeys={},paints={},shadows={},offset=Vector2.zero,speed=.16,version=0,
 		accent=config.Accent or defaultAccent,queue={},duration=config.Duration or 3,
 		maxNotices=math.clamp(math.floor(config.MaxNotifications or 3),1,3),noticeIcons=true,bottomNotice=config.BottomNotice==true},Window)
+	self:SetTooltips(if config.Tooltips==nil then true else config.Tooltips)
 	self.gui=new("ScreenGui",nil,{Name=config.Name or "AsterUI",ResetOnSpawn=false,DisplayOrder=order,
 		ScreenInsets=Enum.ScreenInsets.CoreUISafeInsets,ZIndexBehavior=Enum.ZIndexBehavior.Sibling})
 	self.backGui=new("ScreenGui",nil,{Name=self.gui.Name.."Backdrop",ResetOnSpawn=false,DisplayOrder=order-1,
@@ -2142,6 +2532,7 @@ end
 
 function Group:Collapse(value,instant)
 	self.collapsed=value==true
+	if value and self.window.tipSession and self.window.tipSession.target:IsDescendantOf(self.frame) then self.window:HideTooltip(true) end
 	if value and self.window.holding and self.window.holding.group==self then self.window.holding:Cancel() end
 	local focused=game:GetService("UserInputService"):GetFocusedTextBox()
 	if value and focused and focused:IsDescendantOf(self.frame) then focused:ReleaseFocus() end
@@ -2170,6 +2561,7 @@ function Group:_row(opts,height)
 	local words=type(opts.Keywords)=="table" and table.concat(opts.Keywords," ") or opts.Keywords or ""
 	r:SetAttribute("SearchTerms",(opts.Flag or "").." "..words)
 	table.insert(self.rows,r)
+	if opts.Tooltip then self.window:SetTooltip(r,opts.Tooltip) end
 	self:_flow()
 	return r,label
 end
@@ -2422,12 +2814,24 @@ local function action(p,name,title,pos,size,variant,c,cb)
 	b.MouseButton1Down:Connect(function() move(wash,.07,{BackgroundTransparency=.84}) end)
 	b.MouseButton1Up:Connect(function() move(wash,.12,{BackgroundTransparency=.94}) end)
 	b.MouseLeave:Connect(function() move(wash,.14,{BackgroundTransparency=1}) end)
-	b.Activated:Connect(function() if b.Interactable and cb then cb() end end)
+	onActivate(b,function() if b.Interactable and cb then cb() end end)
 	return b
 end
 
 local function attach(group,row,opts)
 	local c={Frame=row,enabled=true,visible=true,group=group}
+	function c:SetTooltip(value)
+		group.window:SetTooltip(self.tooltipTarget or row,value)
+		if self._updateHelp then self:_updateHelp() end
+		return self
+	end
+	function c:GetTooltip() return group.window:GetTooltip(self.tooltipTarget or row) end
+	function c:ShowTooltip() return group.window:ShowTooltip(self.tooltipTarget or row) end
+	function c:HideTooltip()
+		local s=group.window.tipSession
+		if s and (s.target==row or s.target:IsDescendantOf(row)) then group.window:HideTooltip(true) end
+		return self
+	end
 	local veil=box(row,"Disabled",px(1,1),u(1,-2,1,-2),white,12)
 	veil.ZIndex,veil.BackgroundTransparency,veil.Visible=7,.5,false
 	function c:SetEnabled(value)
@@ -2443,6 +2847,7 @@ local function attach(group,row,opts)
 	end
 	function c:SetVisible(value)
 		self.visible=value==true
+		if not self.visible then self:HideTooltip() end
 		if not self.visible and self._deactivate then self:_deactivate() end
 		row:SetAttribute("Hidden",not self.visible)
 		if self.shortcut then group.window:_queueHUD() end
@@ -2787,7 +3192,7 @@ function Group:Keybind(opts)
 			c:Set(name)
 		end)
 	end
-	b.Activated:Connect(function() c:Listen() end)
+	onActivate(b,function() c:Listen() end)
 	row:GetPropertyChangedSignal("Visible"):Connect(function() if not row.Visible then c:Cancel() end end)
 	row:GetPropertyChangedSignal("Interactable"):Connect(function() if not row.Interactable then c:Cancel() end end)
 	function c:Trigger()
@@ -3035,6 +3440,8 @@ function Group:Button(opts)
 		elseif opts.Items then win:Menu({Title=opts.Label,Items=opts.Items}) end
 	end
 	local main=action(row,"Main",opts.Label,px(18,inset),u(1,-36-gap,0,40),opts.Variant or "Primary",win.accent,run)
+	if side and side.Tooltip then c.tooltipTarget=main end
+	if opts.Tooltip then c:SetTooltip(opts.Tooltip) end
 	local spinner=box(main,"Busy",u(0,20,.5,0),px(16,16),nil,10)
 	spinner.AnchorPoint,spinner.Visible=center,false
 	local ring=stroke(spinner,white,0,2)
@@ -3049,7 +3456,7 @@ function Group:Button(opts)
 		local arrow=button(row,"More",u(1,-61,0,inset),px(43,40),white,10)
 		icon(arrow,"down",pct(.5,.5),16,muted)
 		stroke(arrow,line,.25)
-		arrow.Activated:Connect(function()
+		onActivate(arrow,function()
 			if c.enabled and not c.loading then win:Menu({Title=opts.MenuTitle or opts.Label,Items=opts.Items}) end
 		end)
 	elseif side then
@@ -3057,6 +3464,7 @@ function Group:Button(opts)
 			side.Variant or "Secondary",win.accent,function()
 				if c.enabled and not c.loading and side.Activated then side.Activated(c) end
 			end)
+		if side.Tooltip then win:SetTooltip(second,side.Tooltip) end
 		win:_bind(function(color) paintButton(second,side.Variant or "Secondary",color) end)
 	end
 	function c:SetLabel(value)
@@ -3110,7 +3518,7 @@ function Group:Checkbox(opts)
 	end
 	local c=control(self,row,opts,paint)
 	self.window:_bind(function() paint(c:Get(),true) end)
-	b.Activated:Connect(function() c:Set(not c:Get()) end)
+	onActivate(b,function() c:Set(not c:Get()) end)
 	return c
 end
 
@@ -3394,7 +3802,7 @@ function Group:Stepper(opts)
 		end)
 		b.MouseButton1Up:Connect(stop)
 		b.MouseLeave:Connect(stop)
-		b.Activated:Connect(function()
+		onActivate(b,function()
 			if not repeated and b.Interactable then c:Increment(delta*step) end
 			repeated=false
 		end)
@@ -3508,7 +3916,7 @@ local function optionButtons(group,opts,radio)
 	opts.Default=opts.Default or opts.Options[1]
 	local c=control(group,row,opts,paint,function(v) assert(table.find(opts.Options,v),"Unknown option") return v end)
 	group.window:_bind(function() paint(c:Get(),true) end)
-	for i,b in ipairs(buttons) do b.Activated:Connect(function() c:Set(opts.Options[i]) end) end
+	for i,b in ipairs(buttons) do onActivate(b,function() c:Set(opts.Options[i]) end) end
 	return c
 end
 
@@ -3940,8 +4348,8 @@ local function picker(group,opts,multi)
 			local cross=icon(remove,"close",pct(.5,.5),11,subtle)
 			feedback(remove,cross)
 			hover(chip,.25)
-			chip.Activated:Connect(function() c:Open() end)
-			remove.Activated:Connect(function()
+			onActivate(chip,function() c:Open() end)
+			onActivate(remove,function()
 				if not c.enabled then return end
 				local list=c:Get()
 				if list[i] then table.remove(list,i) c:Set(list) end
@@ -4386,7 +4794,7 @@ local function picker(group,opts,multi)
 		end) end
 		return true
 	end
-	open.Activated:Connect(function() if c:IsOpen() then c:Close() else c:Open() end end)
+	onActivate(open,function() if c:IsOpen() then c:Close() else c:Open() end end)
 	return c
 end
 function Group:MultiSelect(opts) return picker(self,opts,true) end
@@ -4594,7 +5002,7 @@ function Group:ColorPicker(opts)
 		panel:Buttons(pairActions(opts,function() return panel:TryApply() end))
 		return panel
 	end
-	open.Activated:Connect(function() c:Open() end)
+	onActivate(open,function() c:Open() end)
 	return c
 end
 
@@ -4646,7 +5054,7 @@ function Group:Toggle(opts)
 		local symbol=icon(more,"sliders",pct(.5,.5),17,muted)
 		feedback(more,symbol)
 		stroke(more,line,.32)
-		more.Activated:Connect(function() win:Menu({Title=opts.Label,Items=opts.Settings}) end)
+		onActivate(more,function() win:Menu({Title=opts.Label,Items=opts.Settings}) end)
 	end
 	if opts.Keybind then
 		local bind=table.clone(opts.Keybind)
@@ -4683,7 +5091,7 @@ function Group:Toggle(opts)
 		if not c.enabled or not r.Visible or not self.page.body.Visible then paint(c:Get(),true) return end
 		if math.abs(at.X-start)<4 then c:Toggle() else c:Set(ratio(at)>=.5) end
 	end)
-	hit.Activated:Connect(function() if not ignore and c.enabled then c:Toggle() end end)
+	onActivate(hit,function() if not ignore and c.enabled then c:Toggle() end end)
 	return c
 end
 
@@ -4818,7 +5226,7 @@ function Group:Colors(opts)
 		local scale=new("UIScale",swatch,{Name="Pop"})
 		hit.MouseEnter:Connect(function() move(scale,win.speed,{Scale=1.09}) end)
 		hit.MouseLeave:Connect(function() move(scale,win.speed,{Scale=1}) end)
-		hit.Activated:Connect(function() c:Set(color) end)
+		onActivate(hit,function() c:Set(color) end)
 	end
 	local function arrange()
 		local width=r.AbsoluteSize.X/win.scale.Scale
@@ -4848,7 +5256,7 @@ local function active(c)
 		and win.frame.Visible and group.page==win.current and not win.slide and not win.popup and #win.layers==0
 end
 
--- @studio ViewportFrame Group,finite,attach,box,px,u,white,bold,ink,new,stroke,line,full,rgb,corner,text,subtle,medium,active,move,button,icon,pct,muted,feedback
+-- @studio ViewportFrame Group,finite,attach,box,px,u,white,bold,ink,new,stroke,line,full,rgb,corner,text,subtle,medium,active,move,button,icon,pct,muted,feedback,onActivate
 -- Bounds ignore invisible rig roots and include rotated parts, even in tools or folders.
 local function previewBounds(root)
 	local lo,hi
@@ -5052,7 +5460,7 @@ function Group:ViewportFrame(opts)
 			stroke(b,line,.42)
 			local glyph=icon(b,symbol,pct(.5,.5),18,muted)
 			feedback(b,glyph)
-			b.Activated:Connect(function()
+			onActivate(b,function()
 				if not active(c) or not model then return end
 				local v=view.Value
 				aim(delta and pose(v.X,v.Y,targetZoom+delta) or home,true)
@@ -5122,7 +5530,7 @@ function Group:Rating(opts)
 		b.MouseLeave:Connect(function()
 			if preview==i then preview=nil paint(c:Get()) end
 		end)
-		b.Activated:Connect(function()
+		onActivate(b,function()
 			if active(c) then c:Set(c:Get()==i and 0 or i) end
 		end)
 	end
@@ -5142,6 +5550,23 @@ function Group:HoldButton(opts)
 	label.Visible=false
 	local c=attach(self,row,opts)
 	local btn=button(row,"Hold",px(18,win.compact and 6 or 12),u(1,-36,1,win.compact and -12 or -24),white,12)
+	-- Keep long-press confirmation exclusive to the main button.
+	local help
+	function c:_updateHelp()
+		local spec=self:GetTooltip()
+		local show=spec and spec.Enabled~=false and win.tipDefaults.Enabled or false
+		if spec and not help then
+			help=button(row,"Help",u(1,-54,.5,-18),px(36,36),glass,11)
+			icon(help,"info",pct(.5,.5),19,muted)
+			stroke(help,line,.4)
+			onActivate(help,function() self:ShowTooltip() end)
+			local conn=win.gui:GetAttributeChangedSignal("TooltipsEnabled"):Connect(function() self:_updateHelp() end)
+			help.Destroying:Connect(function() conn:Disconnect() end)
+		end
+		if help then help.Visible=show end
+		btn.Size=u(1,show and -80 or -36,1,win.compact and -12 or -24)
+	end
+	if opts.Tooltip then c:_updateHelp() end
 	local fill=box(btn,"Fill",px(0,0),pct(0,1),white,12)
 	local title=text(btn,"Caption",opts.Label,px(5,0),u(1,-10,1,0),17,ink,bold,Enum.TextXAlignment.Center)
 	local edge=stroke(btn,line,.34)
@@ -5214,7 +5639,7 @@ function Group:Banner(opts)
 	if opts.Dismissible~=false then
 		local close=button(panel,"Close",u(1,-36,0,0),px(36,36))
 		icon(close,"close",pct(.5,.5),15,muted)
-		close.Activated:Connect(function()
+		onActivate(close,function()
 			if active(c) then
 				c:SetVisible(false)
 				if opts.Dismissed then opts.Dismissed(c) end
@@ -5290,7 +5715,7 @@ function Group:Tags(opts)
 				local root=icon(chip,"close",u(1,-16,.5,0),13,muted)
 				root.Name="Remove"
 				text(chip,"Title","",px(10,0),u(1,-38,1,0),15,ink,medium)
-				chip.Activated:Connect(function() if active(c) then c:Remove(chip:GetAttribute("TagValue")) end end)
+				onActivate(chip,function() if active(c) then c:Remove(chip:GetAttribute("TagValue")) end end)
 				chips[i]=chip
 			end
 			chip:SetAttribute("TagValue",v)
@@ -5341,7 +5766,7 @@ function Group:Tags(opts)
 		local ok,err=c:Add(entry.Text)
 		if ok then entry.Text="" else message(err) end
 	end
-	add.Activated:Connect(submit)
+	onActivate(add,submit)
 	entry.FocusLost:Connect(function(enter) if enter then submit() end end)
 	entry:GetPropertyChangedSignal("Text"):Connect(function() if errorLine.Visible then message(nil) end end)
 	row:GetPropertyChangedSignal("AbsoluteSize"):Connect(layout)
@@ -5386,7 +5811,7 @@ function Group:ListBox(opts)
 		local check,tint=icon(tick,"check",pct(.5,.5),14,white)
 		slot.tint=tint
 		text(b,"Title","",px(12,0),u(1,-52,1,0),16,ink)
-		b.Activated:Connect(function()
+		onActivate(b,function()
 			if slot.rank and active(c) then c:Choose(filtered[slot.rank]) end
 		end)
 		feedback(b,tick)
@@ -5502,7 +5927,7 @@ function Group:Table(opts)
 		local b=button(head,"Column"..j,pct((j-1)/n,0),pct(1/n,1))
 		local arrow,tint=icon(b,"down",u(1,-12,.5,0),13,muted)
 		local cap=text(b,"Title",name,px(9,0),u(1,-12,1,0),15,muted,bold)
-		b.Activated:Connect(function() if active(c) then c:Sort(j,key==j and not desc) end end)
+		onActivate(b,function() if active(c) then c:Sort(j,key==j and not desc) end end)
 		headers[j]={arrow=arrow,tint=tint,cap=cap}
 	end
 	for i=1,size do
@@ -5513,7 +5938,7 @@ function Group:Table(opts)
 		end
 		if opts.Activated then
 			hover(b,.1)
-			b.Activated:Connect(function()
+			onActivate(b,function()
 				local index=order[(current-1)*size+i]
 				if index and active(c) then opts.Activated(table.clone(data[index]),index) end
 			end)
@@ -5524,7 +5949,7 @@ function Group:Table(opts)
 		local b=button(footer,id,u(1,d<0 and -82 or -38,0,0),px(38,36),white,10)
 		local glyph,tint=icon(b,symbol,pct(.5,.5),16,muted)
 		feedback(b,glyph)
-		b.Activated:Connect(function() if active(c) then c:SetPage(current+d) end end)
+		onActivate(b,function() if active(c) then c:SetPage(current+d) end end)
 		return function(enabled)
 			b.Interactable=enabled
 			tint(enabled and win.accent:Lerp(ink,.25) or line)
@@ -5614,7 +6039,8 @@ function Page:Actions(list)
 			b.BackgroundTransparency=1
 			hover(b,.45)
 		end
-		b.Activated:Connect(opts.Activated)
+		onActivate(b,opts.Activated)
+		if opts.Tooltip then self.window:SetTooltip(b,opts.Tooltip) end
 		if opts.Searchable==false then b:SetAttribute("Searchable",false) end
 		b:SetAttribute("SearchTerms",type(opts.Keywords)=="table" and table.concat(opts.Keywords," ") or opts.Keywords or "")
 		table.insert(result,b)
@@ -6924,6 +7350,6 @@ function Window:Hotkeys(opts)
 end
 Window.HotKeys=Window.Hotkeys
 
-UI.Version="1.11.0"
+UI.Version="1.12.0"
 UI.Icon=icon
 return UI

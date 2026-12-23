@@ -105,7 +105,7 @@ local compactNow = win:IsIconRail()
 local userChoice = win:IsSidebarCollapsed()
 ```
 
-`Style` 支持 `Solid`、`Soft` 和 `Line`。以下示例启用左侧栏，允许用户拖动、置顶和编辑标签。在 Studio 中将完整的 [AsterUI.rbxm](https://raw.githubusercontent.com/Zhoufuz/AsterUI/main/AsterUI.rbxm) 导入 `ReplicatedStorage`，保留 `Navigation`、`ViewportFrame`、`Watermark` 三个子模块。
+`Style` 支持 `Solid`、`Soft` 和 `Line`。以下示例启用左侧栏，允许用户拖动、置顶和编辑标签。在 Studio 中将完整的 [AsterUI.rbxm](https://raw.githubusercontent.com/Zhoufuz/AsterUI/main/AsterUI.rbxm) 导入 `ReplicatedStorage`，保留 `Navigation`、`ViewportFrame`、`Watermark`、`Tooltips` 四个子模块。
 
 ```luau
 local ui = require(game:GetService("ReplicatedStorage"):WaitForChild("AsterUI"))
