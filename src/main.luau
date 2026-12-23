@@ -1,4 +1,4 @@
--- Aster UI · v1.7.1 · Client ModuleScript
+-- Aster UI · v1.7.2 · Client ModuleScript
 -- In Roblox Studio, require ReplicatedStorage.AsterUI from a LocalScript.
 local TweenService = game:GetService("TweenService")
 local Players = game:GetService("Players")
@@ -284,7 +284,7 @@ function Window:_dismissPopup()
 	if self.holding then self.holding:Cancel() end
 	self:CancelListening()
 	local close=self.popupCleanup
-	self.popupCleanup,self.popupOwner=nil,nil
+	self.popupCleanup,self.popupOwner,self.popupLayout=nil,nil,nil
 	if close then close() end
 	if self.popup then self.popup:Destroy() self.popup=nil end
 end
@@ -634,7 +634,7 @@ end
 function Window:_layout(animate)
 	local size=self.safe.AbsoluteSize
 	if size.X<1 or size.Y<1 then return end
-	self:_dismissPopup()
+	if not self.popupLayout then self:_dismissPopup() end
 	self:_settlePages()
 	local t=animate and self.speed*1.4 or 0
 	local stacked=size.X<620 and (size.X<540 or size.Y>=size.X)
@@ -696,6 +696,7 @@ function Window:_layout(animate)
 		self:_refreshHUD()
 	end
 	self:_position(self.offset)
+	if self.popupLayout then self.popupLayout() end
 end
 
 -- Keep both screens together. Ordinary LocalScripts cannot write to CoreGui.
@@ -2981,54 +2982,77 @@ local function picker(group,opts,multi)
 		win:_dismiss()
 		local draft=self:Get()
 		local searchable=opts.Search==true or (opts.Search==nil and (multi or #opts.Options>=7))
-		local scale=win.scale.Scale
-		local safe=win.safe.AbsoluteSize/scale
-		local anchor=(open.AbsolutePosition-win.safe.AbsolutePosition)/scale
-		local extent=open.AbsoluteSize/scale
-		local gap=8
-		local w=math.min(safe.X-22,math.max(extent.X,multi and 306 or (searchable and 274 or 198)))
 		local step=win.stacked and 46 or 42
 		local top=searchable and 57 or (multi and 46 or 8)
 		local bottom=multi and 60 or 8
 		local desired=math.min(#opts.Options,6)*step+top+bottom
-		local below=safe.Y-anchor.Y-extent.Y-gap-10
-		local above=anchor.Y-gap-10
-		local up=below<desired and above>below
-		local room=up and above or below
-		local floating=anchor.Y<0 or anchor.Y+extent.Y>safe.Y or room<math.min(desired,top+bottom+3*step)
-			or (win.stacked and (searchable or multi))
-		local side=multi and not win.stacked and room<desired and
-			(math.max(safe.X-anchor.X-extent.X,anchor.X)>w+21)
-		if side then floating=false end
-		local free=math.min(desired,(side or floating) and safe.Y-24 or room)
-		local rows=math.floor((free-top-bottom)/step)
-		local h=rows>0 and rows*step+top+bottom or free
-		local x=math.clamp(anchor.X+extent.X-w,11,math.max(11,safe.X-w-11))
-		local y=up and anchor.Y-h-gap or anchor.Y+extent.Y+gap
-		if side then
-			x=safe.X-anchor.X-extent.X>w+21 and anchor.X+extent.X+gap or anchor.X-w-gap
-			y=math.clamp(anchor.Y+extent.Y/2-h/2,11,math.max(11,safe.Y-h-11))
-		elseif floating then
-			w=math.min(safe.X-24,math.max(w,318))
-			x,y=(safe.X-w)/2,(safe.Y-h)/2
-		end
 		local shield=box(win.safe,"DropdownLayer",px(0,0),full)
 		shield.ZIndex=18
 		local outside=button(shield,"Dismiss",px(-220,-220),u(1,440,1,440),ink)
 		outside.BackgroundTransparency=1
-		if floating then
-			local origin=win.frame.AbsolutePosition-win.safe.AbsolutePosition
-			local dim=box(outside,"Dim",px(220+origin.X,220+origin.Y),
-				px(win.frame.AbsoluteSize.X,win.frame.AbsoluteSize.Y),ink,23*scale)
-			dim.BackgroundTransparency=.84
-		end
-		outside.Activated:Connect(function() c:Close() end)
 		win.popup,win.popupOwner=shield,self
 		highlight(true)
-		local target=px(math.round(x*scale),math.round(y*scale))
-		local dock=box(shield,"Dock",target,px(w,h))
+		local dock=box(shield,"Dock",px(0,0),px(0,0))
 		dock.ZIndex=2
-		new("UIScale",dock,{Scale=scale})
+		local dockScale=new("UIScale",dock,{Scale=win.scale.Scale})
+		local dim,scale,rows,blurInput
+		local matches=#opts.Options
+		-- Reuse the same TextBox, draft and list while the keyboard changes the safe area.
+		local function layout(animate)
+			if win.popup~=shield then return end
+			-- FocusLost precedes Activated. Keep the touched option under the finger until release.
+			if blurInput and blurInput.UserInputType==Enum.UserInputType.Touch
+				and (blurInput.UserInputState==Enum.UserInputState.Begin or blurInput.UserInputState==Enum.UserInputState.Change) then return end
+			local bounds=win.safe.AbsoluteSize
+			local height=bounds.Y
+			local keyboard=searchable and UserInputService.OnScreenKeyboardVisible
+			if keyboard then
+				local inset=game:GetService("GuiService"):GetGuiInset()
+				local edge=UserInputService.OnScreenKeyboardPosition.Y-inset.Y-win.safe.AbsolutePosition.Y
+				if edge>0 then height=math.min(height,edge) end
+			end
+			scale=win.scale.Scale
+			if keyboard then scale=math.min(scale,math.max(.55,height/(top+bottom+step+24))) end
+			dockScale.Scale=scale
+			local safe=Vector2.new(bounds.X,height)/scale
+			local anchor=(open.AbsolutePosition-win.safe.AbsolutePosition)/scale
+			local extent=open.AbsoluteSize/scale
+			local gap=8
+			local w=math.min(safe.X-22,math.max(extent.X,multi and 306 or (searchable and 274 or 198)))
+			local below=safe.Y-anchor.Y-extent.Y-gap-10
+			local above=anchor.Y-gap-10
+			local up=below<desired and above>below
+			local room=up and above or below
+			local side=not keyboard and multi and not win.stacked and room<desired
+				and math.max(safe.X-anchor.X-extent.X,anchor.X)>w+21
+			local floating=not side and (keyboard or anchor.Y<0 or anchor.Y+extent.Y>safe.Y
+				or room<math.min(desired,top+bottom+3*step) or (win.stacked and (searchable or multi)))
+			local free=math.min(desired,(side or floating) and safe.Y-24 or room)
+			rows=math.max(0,math.floor((free-top-bottom)/step))
+			local h=rows>0 and rows*step+top+bottom or free
+			local x=math.clamp(anchor.X+extent.X-w,11,math.max(11,safe.X-w-11))
+			local y=up and anchor.Y-h-gap or anchor.Y+extent.Y+gap
+			if side then
+				x=safe.X-anchor.X-extent.X>w+21 and anchor.X+extent.X+gap or anchor.X-w-gap
+				y=math.clamp(anchor.Y+extent.Y/2-h/2,11,math.max(11,safe.Y-h-11))
+			elseif floating then
+				w=math.min(safe.X-24,math.max(w,318))
+				x,y=(safe.X-w)/2,(safe.Y-h)/2
+				local origin=win.frame.AbsolutePosition-win.safe.AbsolutePosition
+				dim=dim or box(outside,"Dim",px(0,0),full,ink,23*scale)
+				dim.Position=px(220+origin.X,220+origin.Y)
+				dim.Size=px(win.frame.AbsoluteSize.X,win.frame.AbsoluteSize.Y)
+				dim.BackgroundTransparency=.84
+			end
+			if dim then dim.Visible=floating end
+			local needed=math.min(h,top+bottom+math.max(1,matches)*step)
+			if up and not floating and not side then y+=h-needed end
+			dock.Size=px(w,needed)
+			local target=px(math.round(x*scale),math.round(y*scale))
+			if animate and win.speed>0 then dock.Position=target+px(0,up and 5 or -5) end
+			move(dock,animate and win.speed or 0,{Position=target})
+		end
+		layout(true)
 		for i=1,8 do
 			local shadow=box(dock,"Shadow",px(-i,i*.2),u(1,i*2,1,i*1.5),hex("18383A"),16+i)
 			shadow.BackgroundTransparency=1-.046*(1-i/10)
@@ -3037,10 +3061,6 @@ local function picker(group,opts,multi)
 		menu.Active=true
 		menu.BackgroundTransparency=.015
 		stroke(menu,line,.5)
-		if win.speed>0 then
-			dock.Position=target+px(0,up and 5 or -5)
-			move(dock,win.speed,{Position=target})
-		end
 		local search,selectAll
 		if multi then
 			selectAll=action(menu,"SelectAll","全选",u(1,-83,0,searchable and 10 or 6),px(73,searchable and 39 or 34),"Ghost",win.accent)
@@ -3050,6 +3070,14 @@ local function picker(group,opts,multi)
 		if searchable then
 			search=field(menu,"Search",px(10,10),u(1,multi and -102 or -20,0,39),opts.SearchPlaceholder or ("搜索"..opts.Label),"",win,{Icon="search"})
 		end
+		outside.Activated:Connect(function(input)
+			-- A tap that ends touch editing must not also discard the selection.
+			if search and ((input and input==blurInput) or UserInputService.OnScreenKeyboardVisible) then
+				if search:IsFocused() then search:ReleaseFocus() end
+				return
+			end
+			c:Close()
+		end)
 		local list=scroll(menu,"Options")
 		list.Position,list.Size=px(7,top),u(1,-14,1,-top-bottom)
 		list.ScrollBarImageTransparency=.55
@@ -3197,7 +3225,7 @@ local function picker(group,opts,multi)
 		if virtual then
 			pool=listPool(list,step,function() return scale end,makeOption,function(slot,rank)
 				assignOption(slot,filtered[rank])
-			end,math.max(6,rows+5))
+			end,searchable and 11 or math.max(6,rows+5))
 		else
 			for i=1,#opts.Options do
 				local slot={}
@@ -3224,10 +3252,9 @@ local function picker(group,opts,multi)
 				end
 			end
 			empty.Visible=#filtered==0
-			if searchable then
-				local needed=math.min(h,top+bottom+math.max(1,#filtered)*step)
-				dock.Size=px(w,needed)
-				if up and not floating and not side then dock.Position=target+px(0,math.round((h-needed)*scale)) end
+			if searchable and matches~=#filtered then
+				matches=#filtered
+				layout(false)
 			end
 			local current=not multi and query=="" and table.find(opts.Options,draft) or 1
 			local first=math.clamp(current-2,0,math.max(0,#filtered-rows))
@@ -3239,10 +3266,28 @@ local function picker(group,opts,multi)
 			end
 			update()
 		end
-		if search then search:GetPropertyChangedSignal("Text"):Connect(filter) end
+		local signals={}
+		if search then
+			search:GetPropertyChangedSignal("Text"):Connect(filter)
+			search.FocusLost:Connect(function(_,input)
+				if input and (input.UserInputType==Enum.UserInputType.Touch or UserInputService.OnScreenKeyboardVisible) then
+					blurInput=input
+				end
+			end)
+			table.insert(signals,UserInputService.InputEnded:Connect(function(input)
+				if input==blurInput and input.UserInputType==Enum.UserInputType.Touch then task.defer(layout) end
+			end))
+			win.popupLayout=layout
+			for _,property in ipairs({"OnScreenKeyboardVisible","OnScreenKeyboardPosition","OnScreenKeyboardSize"}) do
+				table.insert(signals,UserInputService:GetPropertyChangedSignal(property):Connect(layout))
+			end
+		end
 		filter()
 		local keys=UserInputService.InputBegan:Connect(function(io)
 			if win.popup~=shield or io.UserInputType~=Enum.UserInputType.Keyboard then return end
+			-- Mobile Done/Back can arrive after FocusLost and keyboard dismissal.
+			if search and (io==blurInput or UserInputService.OnScreenKeyboardVisible
+				or UserInputService.PreferredInput==Enum.PreferredInput.Touch) then return end
 			local key=io.KeyCode
 			if key==Enum.KeyCode.Escape then c:Close() return end
 			if #filtered==0 then return end
@@ -3259,6 +3304,7 @@ local function picker(group,opts,multi)
 		end)
 		win.popupCleanup=function()
 			keys:Disconnect()
+			for _,signal in ipairs(signals) do signal:Disconnect() end
 			if search and search:IsFocused() then search:ReleaseFocus() end
 			if not win.dead then highlight(false) end
 		end
@@ -5441,6 +5487,6 @@ function Window:Hotkeys(opts)
 end
 Window.HotKeys=Window.Hotkeys
 
-UI.Version="1.7.1"
+UI.Version="1.7.2"
 UI.Icon=icon
 return UI
