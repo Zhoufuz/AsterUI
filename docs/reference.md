@@ -25,7 +25,7 @@ description: 从窗口到控件，按用途查找创建方法、返回值和更�
 | `page:SetPinned(bool)`、`page:IsPinned()`、`page:MoveTo(n)`、`page:Edit()` | 设置或读取置顶状态、调整顺序、打开编辑器。 |
 | [`win:GetTabLayout()`、`win:SetTabLayout(layout)`、`win:ResetTabLayout()`](navigation.md#保存和恢复布局) | 读取、应用或重置标签布局。 |
 | [`win:TabGroup(name)`](navigation.md#标签页分组) | `tabs:Tab(title, options?)` 创建组内页面，`tabs:Select()` 回到上次浏览的页面。用 `page:SetTabGroup(tabs)` 移动已有页面，传 `nil` 取消分组。 |
-| [`win:Watermark(opts)`](watermark.md) | 返回可拖动的水印。支持 `SetFields`、`SetTitle`、`SetCompact` 和 `SetMaxWidth`。 |
+| [`win:Watermark(opts)`](watermark.md) | 返回可拖动的水印。用 `Configure` 更新样式，`SetOrder` 调整顺序，`SetField` 更新单个值，`SetMotion` 控制动画。 |
 | [`win:Hotkeys`、`win:QuickButton`](hud.md) | 快捷键面板和快捷按钮，支持独立显隐和位置调整。 |
 | `page:Group(title, icon, opts)` | 宽屏双列，窄屏纵向排列。短开关可并排，详见[紧凑布局](compact.md)。支持 `Collapsible`、`Collapsed`、`group:Collapse(bool)`。 |
 | `page:Custom(height)` | 返回可放置自定义内容的 Frame。 |

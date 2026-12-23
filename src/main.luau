@@ -1,4 +1,4 @@
--- Aster UI · v1.10.0 · Client ModuleScript
+-- Aster UI · v1.11.0 · Client ModuleScript
 -- In Roblox Studio, require ReplicatedStorage.AsterUI from a LocalScript.
 local TweenService = game:GetService("TweenService")
 local Players = game:GetService("Players")
@@ -272,6 +272,7 @@ function Window:SetMotion(enabled)
 	self.speed=enabled and .17 or 0
 	self.gui:SetAttribute("ReducedMotion",not enabled)
 	self.backGui:SetAttribute("ReducedMotion",not enabled)
+	if self.watermark then self:_refreshHUD() end
 	if not enabled and self.deck then
 		self:_settlePages()
 		self:_revealCurrent()
@@ -632,7 +633,7 @@ function Window:SetSidebarCollapsed(on)
 	self:_dismissPopup()
 	self.navigation.Collapsed=on==true
 	self:_layout()
-	if self.sidebar and self.speed>0 then
+	if self.sidebar and not self.forcedRail and self.speed>0 then
 		local target=self.deck.Position
 		local dir=(self.navigation.Position=="Right" and -1 or 1)*(on and 1 or -1)
 		self.deck.Position=target+px(12*dir,0)
@@ -643,6 +644,7 @@ function Window:SetSidebarCollapsed(on)
 end
 
 function Window:IsSidebarCollapsed() return self.navigation.Collapsed end
+function Window:IsIconRail() return self.iconRail==true end
 function Page:IsPinned() return self.pinned==true end
 
 function Page:SetPinned(on)
@@ -1174,8 +1176,8 @@ end
 
 function Window:_navSpace(size)
 	local pos=self.navigation.Position
-	local wants=pos=="Left" or pos=="Right" or (pos=="Auto" and #self.pages>=14 and size.X>=880)
-	return wants and size.X>=756 and size.Y>=320
+	if pos=="Left" or pos=="Right" then return true end
+	return pos=="Auto" and #self.pages>=14 and size.X>=880 and size.Y>=320
 end
 
 local function tabColor(page)
@@ -1512,7 +1514,7 @@ end
 function Window:_sideTabs()
 	local nav,pad,o=self.nav,self.navPad,self.navigation
 	local width=self.rail-10
-	local h=self.height-self.navHead-8
+	local h=math.max(1,self.height-self.navHead-8)
 	local x=o.Position=="Right" and self.width-pad-width or pad
 	nav.Position=px(x+width/2,self.navHead+h/2)
 	nav.Size=px(width,h)
@@ -1560,7 +1562,8 @@ end
 
 function Window:_layoutTabs(keepScroll)
 	self:_hideTabHint()
-	self.sidebarToggle.Visible=self.sidebar and not self.mini
+	self.sidebarToggle.Visible=self.sidebar and not self.forcedRail and not self.mini
+	self.brand.Visible=true
 	self.grouped=#self.ungrouped.pages<#self.pages
 	if self.mini then
 		self.nav.Visible,self.prevTab.Visible,self.nextTab.Visible,self.allTabs.Visible=false,false,false,false
@@ -1578,21 +1581,27 @@ function Window:_layoutTabs(keepScroll)
 	local group=first and first.tabGroup or self.ungrouped
 	self.visibleTabs=stripPages(self,group)
 	self.path.Visible,self.overview.Visible=self.sidebar,self.sidebar
-	self.searchButton.Caption.Visible=self.sidebar
-	self.searchButton.Position=u(1,self.sidebar and -210 or -117,.5,0)
-	self.searchButton.Size=px(self.sidebar and 210 or 36,36)
-	self.searchButton.Icon.Position=self.sidebar and u(0,19,.5,0) or pct(.5,.5)
-	self.dragArea.Size=u(1,self.sidebar and -321 or -137,1,0)
+	local wideSearch=self.sidebar and self.width>=690
+	self.searchButton.Caption.Visible=wideSearch
+	self.searchButton.Position=u(1,wideSearch and -210 or -117,.5,0)
+	self.searchButton.Size=px(wideSearch and 210 or 36,36)
+	self.searchButton.Icon.Position=wideSearch and u(0,19,.5,0) or pct(.5,.5)
+	self.dragArea.Size=u(1,wideSearch and -321 or -137,1,0)
 	if self.sidebar then
 		local headWidth=math.max(184,self.rail)
-		self.brand.Size=u(0,headWidth-108,1,0)
+		if self.forcedRail then
+			self.brand.Visible=self.width>=354
+			headWidth=self.brand.Visible and 135 or 51
+		end
+		self.brand.Size=u(0,self.forcedRail and 74 or headWidth-108,1,0)
 		self.sidebarToggle.Position=u(0,headWidth-48,.5,-18)
 		local flip=(self.iconRail~=(self.navigation.Position=="Right"))
 		move(self.sidebarToggle.Icon,self.speed,{Rotation=flip and 180 or 0})
-		local path=self.grouped and group.title.."   /   " or ""
+		local path=self.grouped and self.width>=555 and group.title.."   /   " or ""
 		self.path.Text=path..(first and first.title or "")
 		self.path.Position=px(headWidth+self.navPad+6,0)
-		local pathWidth=math.min(self.width-headWidth-370,captionWidth(self.path.Text,18)+6)
+		local pathWidth=math.clamp(self.width-headWidth-(wideSearch and 370 or 175)-self.navPad,0,captionWidth(self.path.Text,18)+6)
+		self.path.Visible=pathWidth>0
 		self.path.Size=u(0,pathWidth,1,0)
 		self.overview.Position=u(0,headWidth+self.navPad-3,.5,-18)
 		self.overview.Size=px(pathWidth+36,36)
@@ -1689,9 +1698,13 @@ function Window:_layout(animate)
 		s=math.min((size.X-18)/700,math.clamp((size.Y-12)/404,.77,1.04))
 		maxW,maxH,edge=896,430,12
 	end
-	if side then
+	if side and not stacked then
 		s=math.min(s,math.max(.82,(size.X-edge)/964))
 		maxW=1050
+	end
+	if side then
+		-- Leave a usable single column even with the widest icon rail.
+		s=math.min(s,math.max(.5,(size.X-edge)/(300+self.navigation.CompactWidth)))
 	end
 	local w=math.min(maxW,math.floor((size.X-edge)/s))
 	local h=math.min(maxH,math.floor((size.Y-edge)/s))
@@ -1708,11 +1721,15 @@ function Window:_layout(animate)
 	local nav=self.navigation
 	self.sidebar=side
 	self.bottomTabs=nav.Position=="Bottom"
-	self.iconRail=side and nav.Collapsed
-	self.rail=side and (self.iconRail and nav.CompactWidth or math.min(nav.Width,math.max(146,w-2*pad-660)))+10 or 0
+	-- An explicit side is sticky. Fit the rail to the window, never overwrite
+	-- the user's saved collapse preference on a temporary resize.
+	local expandedBody=w-2*pad-10-nav.Width
+	self.forcedRail=side and (stacked or expandedBody<660 or expandedBody*s<580 or h-bar-8<nav.Height*5+38)
+	self.iconRail=side and (nav.Collapsed or self.forcedRail)
+	self.rail=side and (self.iconRail and nav.CompactWidth or nav.Width)+10 or 0
 	local tabH=nav.Height+8
 	local extra=self.bottomTabs and tabH+9 or 0
-	if self.bottomTabs then
+	if self.bottomTabs or (stacked and side) then
 		head=bar+3
 	elseif stacked then
 		head+=tabH-44
@@ -1724,7 +1741,7 @@ function Window:_layout(animate)
 	self.navPad,self.navHead,self.height=pad,head,h
 	self.tabSpace=(stacked or self.bottomTabs) and w-pad*2 or math.min(w-304,556)
 	self.tabY=self.bottomTabs and h-tabH/2-6 or (stacked and bar+tabH/2 or bar/2)
-	self.stacked,self.width,self.narrow=stacked,w,narrow
+	self.stacked,self.width,self.narrow=stacked or (side and w-2*pad-self.rail<600),w,narrow
 	move(self.scale,0,{Scale=s})
 	self.resizing=t>0
 	self.frame.ClipsDescendants=t>0
@@ -5715,6 +5732,7 @@ function Float:_place()
 		local dim=win.frame.AbsoluteSize
 		show=x+size.X<=origin.X or y+size.Y<=origin.Y or x>=origin.X+dim.X or y>=origin.Y+dim.Y
 	end
+	if self.renderVisibility then self.renderVisibility(show) return end
 	node.Visible=show
 	if self.onDisplay then self.onDisplay(show) end
 end
@@ -5797,6 +5815,7 @@ function Float:_drag(handle,clicked)
 			if not self.dead and not start and (not lastEnd or os.clock()-lastEnd>.25) and self.Frame.Visible then clicked() end
 		end)
 	end
+	return detector
 end
 
 function Window:_attachLauncher(position,layoutFlag)
@@ -5921,137 +5940,457 @@ function Window:QuickButton(opts)
 	return widget
 end
 
--- Fixed metric slots keep a dragged watermark still while the counters change.
+-- @studio Watermark Window,checkLayoutFlag,floatAt,bindLayout,finite,captionWidth,rich,readable,move,box,px,u,pct,full,text,icon,mark,new,stroke,ink,muted,white,hex,bold,Players
+-- A field's display order and its narrow-screen priority are independent.
+local presets={
+	User={Icon="person",Priority=60},
+	FPS={Icon="pulse",Priority=100,Suffix=" FPS",Chip=true},
+	Ping={Icon="ping",Priority=80,Suffix=" ms",Chip=true},
+	Time={Icon="clock",Priority=40},
+}
+local defaults={"User","FPS","Ping","Time"}
+local clocks={Short="%H:%M",Seconds="%H:%M:%S",Twelve="%I:%M %p"}
+local corners={TopLeft={0,0},TopRight={1,0},BottomLeft={0,1},BottomRight={1,1}}
+local bounds={
+	MaxWidth={80,4096},Height={30,72},Radius={0,36},Gap={0,20},Opacity={0,1},
+	TitleSize={12,28},TextSize={11,22},IconSize={10,26},TitleWidth={32,420},
+	Duration={0,1},Interval={.25,15},Margin={4,80},
+}
+local function checkColor(c,name)
+	assert(c==nil or c==false or typeof(c)=="Color3",name.." must be a Color3 or false")
+end
+local function checkIcon(v)
+	return v==false or type(v)=="string" or (finite(v) and v>0)
+end
+local function cloneOptions(options)
+	local t=table.clone(options)
+	t.Order=options.Order and table.clone(options.Order)
+	t.Fields={}
+	for id,field in pairs(options.Fields or {}) do t.Fields[id]=table.clone(field) end
+	return t
+end
+local function merged(options,patch)
+	local nextOpts=cloneOptions(options)
+	for k,v in pairs(patch) do
+		if k=="Fields" then
+			assert(type(v)=="table","Fields must be a table")
+			for id,field in pairs(v) do
+				assert(type(id)=="string" and #id>0 and not table.find({"Brand","Emblem","Plate","Divider","Shadow"},id),"Invalid watermark field name")
+				local spec=nextOpts.Fields[id] or {}
+				if type(field)=="table" then
+					for key,value in pairs(field) do spec[key]=value end
+				elseif type(field)=="boolean" then
+					spec.Visible=field
+				else
+					spec.Text=field
+				end
+				if spec.Text==false then spec.Text=nil end
+				if spec.Text~=nil then assert(type(spec.Text)=="string" or finite(spec.Text),"Expected watermark field text") end
+				if spec.Visible~=nil then assert(type(spec.Visible)=="boolean","Expected boolean Visible") end
+				if spec.Icon~=nil then assert(checkIcon(spec.Icon),"Invalid field icon") end
+				if spec.Width~=nil then assert(finite(spec.Width) and spec.Width>=32 and spec.Width<=640,"Field Width must be 32..640") end
+				if spec.Priority~=nil then assert(finite(spec.Priority),"Expected numeric Priority") end
+				if spec.Suffix~=nil then assert(type(spec.Suffix)=="string","Expected string Suffix") end
+				if spec.Prefix~=nil then assert(type(spec.Prefix)=="string","Expected string Prefix") end
+				for _,key in {"Color","Background","IconColor"} do checkColor(spec[key],key) end
+				nextOpts.Fields[id]=spec
+			end
+		elseif k=="Order" then
+			assert(type(v)=="table","Order must be an array")
+			for i in pairs(v) do
+				assert(type(i)=="number" and i%1==0 and i>=1 and i<=#v,"Order must be an array")
+			end
+			nextOpts.Order=table.clone(v)
+		elseif k=="MaxWidth" and v==false then
+			nextOpts.MaxWidth=nil
+		else
+			nextOpts[k]=v
+		end
+	end
+	local seen={}
+	-- Top-level toggles and field-only patches address the same visibility state.
+	for id in pairs(presets) do
+		local spec=nextOpts.Fields[id]
+		local field=patch.Fields and patch.Fields[id]
+		if patch[id]~=nil then
+			if spec then spec.Visible=nil end
+		elseif spec and (type(field)=="boolean" or (type(field)=="table" and field.Visible~=nil)) then
+			if spec.Visible and nextOpts[id]==false then nextOpts[id]=true end
+		end
+	end
+	for i=1,#(nextOpts.Order or {}) do
+		local id=nextOpts.Order[i]
+		assert((presets[id] or nextOpts.Fields[id]) and not seen[id],"Unknown or duplicate watermark field at "..i)
+		seen[id]=true
+	end
+	for k,r in pairs(bounds) do
+		local v=nextOpts[k]
+		if v~=nil then assert(finite(v) and v>=r[1] and v<=r[2],k.." must be "..r[1]..".."..r[2]) end
+	end
+	for _,k in {"Accent","TextColor","MutedColor","Background","ChipColor","BorderColor"} do checkColor(nextOpts[k],k) end
+	assert(nextOpts.Title==nil or type(nextOpts.Title)=="string","Title must be a string")
+	assert(nextOpts.Logo==nil or nextOpts.Logo==true or checkIcon(nextOpts.Logo),"Invalid Logo")
+	assert(nextOpts.Position==nil or typeof(nextOpts.Position)=="UDim2","Expected a UDim2")
+	assert(nextOpts.Theme==nil or nextOpts.Theme=="Light" or nextOpts.Theme=="Dark","Theme must be Light or Dark")
+	assert(nextOpts.Style==nil or table.find({"Glass","Solid","Minimal"},nextOpts.Style),"Unknown watermark Style")
+	assert(corners[nextOpts.Anchor or "TopRight"],"Unknown watermark Anchor")
+	assert(clocks[nextOpts.TimeFormat or "Short"],"Unknown TimeFormat")
+	return nextOpts
+end
+
 function Window:Watermark(opts)
-	opts=opts or {}
-	checkLayoutFlag(self,opts.LayoutFlag,self.watermark)
-	local limit=opts.MaxWidth
-	assert(limit==nil or (finite(limit) and limit>=80),"MaxWidth must be at least 80")
+	local config=merged({Title=self.brand.Text},opts or {})
+	checkLayoutFlag(self,config.LayoutFlag,self.watermark)
 	if self.watermark then self.watermark:Destroy() end
-	local widget=hudCard(self,"Watermark",opts,function(_,_,size) return u(1,-size.X-12,0,12) end)
+	local bar=box(self.safe,"Watermark",px(0,0),px(1,1),nil,nil,"CanvasGroup")
+	bar.ZIndex=4
+	bar.Visible=false
+	local widget=floatAt(self,bar,config,function(_,_,size)
+		local at=corners[config.Anchor or "TopRight"]
+		local m=config.Margin or 12
+		return u(at[1],at[1]==1 and -size.X-m or m,at[2],at[2]==1 and -size.Y-m or m)
+	end)
 	self.watermark=widget
 	widget.keepRight=true
-	bindLayout(widget,opts.LayoutFlag,"水印位置")
-	local bar=widget.Frame
-	local compact=opts.Compact==true
-	local tile=box(bar,"Emblem",px(6,6),px(32,32),self.accent,10)
+	bindLayout(widget,config.LayoutFlag,"水印位置")
+	local plate=box(bar,"Plate",px(1,1),u(1,-2,1,-2),white,13)
+	local edge=stroke(plate,white,.28,1)
+	local shade=new("UIGradient",plate,{Color=ColorSequence.new(white,hex("E5ECFF")),Rotation=70})
+	local tile=box(bar,"Emblem",px(0,0),px(32,32),self.accent,9)
 	new("UIGradient",tile,{Color=ColorSequence.new(white,hex("B8CEFF")),Rotation=65})
-	local _,paint=mark(tile,pct(.5,.5),21)
-	local title=text(bar,"Brand",opts.Title or self.brand.Text,px(46,0),px(74,44),18,widget.ink,bold)
+	local title=text(bar,"Brand",config.Title,px(0,0),px(74,44),18,ink,bold)
 	widget.caption=title
+	local divider=box(bar,"Divider",px(0,0),px(1,18),muted)
+	divider.BackgroundTransparency=.72
+
 	local player=Players.LocalPlayer
 	local slots={}
-	local function field(name,id,width)
-		local cell=box(bar,name,px(0,0),px(width,32),widget.base,9)
-		local _,tint=icon(cell,id,u(0,15,.5,0),16,widget.muted)
-		local label=text(cell,"Value","",px(29,0),u(1,-31,1,0),15,widget.ink,bold)
-		local slot={node=cell,label=label,width=width,tint=tint,enabled=opts[name]~=false}
-		slots[name]=slot
+	local metrics={FPS="–",Ping="–"}
+	local shown,dirty=false,true
+	local lastSize,lastAccent,lastMotion
+	local logo,paint,logoKey,logoSize
+	local function duration()
+		if self.speed<=0 or config.Motion==false then return 0 end
+		return config.Duration or .26
+	end
+	local function fieldValue(s)
+		local spec=s.spec
+		local val=spec.Text
+		if val==nil then
+			if s.id=="User" then
+				val=type(config.User)=="string" and config.User or (player and player.DisplayName or "Player")
+			elseif s.id=="Time" then
+				val=os.date(clocks[config.TimeFormat or "Short"])
+			else
+				val=metrics[s.id] or s.id
+			end
+		end
+		return (spec.Prefix or "")..tostring(val)..(spec.Suffix or "")
+	end
+	local function updateText(s,value,seconds)
+		local label=s.label
+		value=rich(value)
+		if label.Text==value and seconds>0 then return end
+		local roll=seconds>0 and config.AnimateValues~=false and s.visible and label.Text~=""
+		local ghost=s.ghost
+		if roll then
+			ghost.Text,ghost.TextSize,ghost.TextColor3=label.Text,label.TextSize,label.TextColor3
+			ghost.Position,ghost.TextTransparency=label.Position,label.TextTransparency
+			move(ghost,seconds,{Position=u(0,0,-.42,0),TextTransparency=1})
+			label.Position,label.TextTransparency=u(0,0,.4,0),.8
+		else
+			move(ghost,0,{Position=px(0,0),TextTransparency=1})
+		end
+		label.Text=value
+		move(label,roll and seconds or 0,{Position=px(0,0),TextTransparency=0})
+	end
+	local function makeCell(id)
+		local node=box(bar,id,px(0,0),px(1,1),nil,nil,"CanvasGroup")
+		local bg=box(node,"Chip",px(0,0),full,white,9)
+		local clip=box(node,"Text",px(0,0),full)
+		clip.ClipsDescendants=true
+		local label=text(clip,"Value","",px(0,0),full,15,ink,bold)
+		local ghost=label:Clone()
+		ghost.Name,ghost.TextTransparency,ghost.Parent="Previous",1,clip
+		local slot={id=id,node=node,chip=bg,clip=clip,label=label,ghost=ghost}
+		slots[id]=slot
 		return slot
 	end
-	local user=field("User","person",0)
-	local fps=field("FPS","pulse",90)
-	local ping=field("Ping","ping",87)
-	local clock=field("Time","clock",79)
-	local divider=box(bar,"Divider",px(0,12),px(1,20),widget.muted)
-	divider.BackgroundTransparency=.72
-	local function setUser(v)
-		local name=type(v)=="string" and v or (player and player.DisplayName or "Player")
-		user.label.Text=name
-		user.width=math.clamp(captionWidth(name,15)+44,64,168)
+	local function styleGlyph(s,glyph,size,tint)
+		if glyph~=s.symbol or size~=s.size then
+			if s.image then s.image:Destroy() end
+			s.image,s.tint=nil,nil
+			s.symbol,s.size=glyph,size
+			if glyph then s.image,s.tint=icon(s.node,glyph,u(0,8+size/2,.5,0),size,tint) end
+		end
+		if s.tint then s.tint(tint) end
 	end
-	setUser(opts.User)
-	local function measure()
-		local small=compact or self.safe.AbsoluteSize.X<460
-		local h=small and 36 or 44
-		local inset=small and 4 or 6
-		local size=h-inset*2
-		local max=math.max(1,math.min(limit or math.huge,self.safe.AbsoluteSize.X-24))
-		local left=inset+size+8
-		local start=math.min(max,left+math.min(162,captionWidth(title.Text,18))+12)
-		local width=start
-		for _,s in ipairs({fps,ping,user,clock}) do
-			local span=s.width-(small and 6 or 0)
-			s.node.Visible=s.enabled and width+span<=max
-			if s.node.Visible then width+=span end
+	local function collect()
+		local order=table.clone(config.Order or {})
+		if #order==0 then
+			order=table.clone(defaults)
+			local custom={}
+			for key in pairs(config.Fields) do if not presets[key] then table.insert(custom,key) end end
+			table.sort(custom)
+			for _,id in ipairs(custom) do table.insert(order,id) end
 		end
-		tile.Visible=max>=left
-		tile.Size=px(size,size)
-		tile.Position=px(inset,inset)
-		tile.BackgroundColor3=self.accent
-		paint(readable(self.accent))
-		title.Position=px(left,0)
-		title.Size=px(math.max(0,start-left-8),h)
-		divider.Visible=user.node.Visible
-		divider.Position=px(start,h/2-10)
-		local x=start
-		for _,s in ipairs({user,fps,ping,clock}) do
-			if not s.node.Visible then continue end
-			local span=s.width-(small and 6 or 0)
-			local metric=s==fps or s==ping
-			s.node.Position=px(x,inset)
-			s.node.Size=px(span-inset,size)
-			s.node.BackgroundTransparency=metric and 0 or 1
-			s.node.BackgroundColor3=widget.base:Lerp(self.accent,widget.dark and .12 or .06)
-			s.label.Position=px(small and 25 or 29,0)
-			s.label.Size=u(1,small and -26 or -30,1,0)
-			s.tint(metric and widget:_color() or widget.muted)
-			x+=span
+		local list={}
+		for _,id in ipairs(order) do
+			local spec=table.clone(presets[id] or {})
+			for k,v in pairs(config.Fields[id] or {}) do spec[k]=v end
+			if spec.Visible~=false and (not presets[id] or config[id]~=false) then
+				local slot=slots[id] or makeCell(id)
+				slot.spec,slot.order=spec,#list+1
+				table.insert(list,slot)
+			end
 		end
-		bar.Size=px(width,h)
+		return list
 	end
-	local function sample()
-		if ping.node.Visible and player then
-			local ok,seconds=pcall(player.GetNetworkPing,player)
-			ping.label.Text=ok and seconds>=0 and string.format("%d ms",math.round(seconds*1000)) or "– ms"
+	local function draw()
+		local space=self.safe.AbsoluteSize
+		local speed=duration()
+		if not dirty and lastSize==space and lastAccent==self.accent and lastMotion==speed then return end
+		local t=shown and lastSize==space and speed or 0
+		dirty,lastSize,lastAccent,lastMotion=false,space,self.accent,speed
+		local small=config.Compact or space.X<460
+		local dark=config.Theme=="Dark"
+		local minimal=config.Style=="Minimal"
+		local accent=config.Accent or self.accent
+		local fg=config.TextColor or (dark and hex("F4F7FF") or ink)
+		local dim=config.MutedColor or (dark and hex("C4D4EB") or muted)
+		local base=config.Background or (dark and hex("152039") or hex("F6F9FF"))
+		local chip=config.ChipColor or base:Lerp(accent,dark and .24 or .11)
+		local color=dark and accent:Lerp(white,.48) or accent:Lerp(ink,.15)
+		local h=math.round(config.Height or (small and 36 or 44))
+		local pad=small and 4 or 6
+		local cellH=h-2*pad
+		local radius=math.min(config.Radius or 13,h/2)
+		local gap=config.Gap or pad
+		local fs=math.min(config.TextSize or 15,cellH-3)
+		local is=math.min(config.IconSize or 16,cellH-2)
+		local max=math.max(1,math.floor(math.min(config.MaxWidth or math.huge,space.X-2*(config.Margin or 12))))
+		local opacity=config.Opacity or (config.Style=="Solid" and 1 or .96)
+		shade.Enabled=config.Style==nil or config.Style=="Glass"
+		move(plate,t,{BackgroundTransparency=1-opacity,BackgroundColor3=base})
+		move(plate.UICorner,t,{CornerRadius=UDim.new(0,math.max(0,radius-1))})
+		edge.Enabled=config.Border~=false
+		move(edge,t,{Color=config.BorderColor or (dark and hex("667895") or white)})
+		local x=pad
+		tile.Visible=config.Logo~=false and max>=cellH+pad*2
+		if tile.Visible then
+			local n=math.round(cellH*.66)
+			if logoKey~=config.Logo or logoSize~=n then
+				if logo then logo:Destroy() end
+				logoKey,logoSize=config.Logo,n
+				if logoKey==nil or logoKey==true then
+					logo,paint=mark(tile,pct(.5,.5),n)
+				else
+					logo,paint=icon(tile,logoKey,pct(.5,.5),n,white)
+				end
+			end
+			paint(readable(accent))
+			move(tile,t,{BackgroundColor3=accent,Size=px(cellH,cellH),Position=px(pad,pad)})
+			move(tile.UICorner,t,{CornerRadius=UDim.new(0,math.min(radius,cellH*.32))})
+			x+=cellH
 		end
-		if clock.node.Visible then clock.label.Text=os.date("%H:%M") end
-	end
-	widget.draw=measure
-	fps.label.Text="– FPS"
-	widget.onDisplay=function(visible)
-		if not visible or not (fps.node.Visible or ping.node.Visible or clock.node.Visible) then
-			if widget.tick then widget.tick:Disconnect() widget.tick=nil end
-			return
+		title.Text=rich(config.Title)
+		title.Visible=config.ShowTitle~=false and title.Text~=""
+		if title.Visible then
+			x+=tile.Visible and 8 or 6
+			title.TextSize=math.min(config.TitleSize or 18,h-6)
+			local tw=math.max(0,math.min(config.TitleWidth or 162,captionWidth(title.Text,title.TextSize)+3,max-x-pad))
+			move(title,t,{Position=px(x,0),Size=px(tw,h),TextColor3=fg})
+			x+=tw+4
 		end
-		if widget.tick then return end
-		sample()
-		local elapsed,frames=0,0
-		widget.tick=game:GetService("RunService").PreRender:Connect(function(dt)
-			elapsed+=dt
-			frames+=1
-			if elapsed<.75 then return end
-			if fps.node.Visible then fps.label.Text=string.format("%d FPS",math.round(frames/elapsed)) end
-			sample()
-			elapsed,frames=0,0
+		local brand=x>pad
+		x=math.min(max-pad,x)
+		local list=collect()
+		local ranked=table.clone(list)
+		table.sort(ranked,function(a,b)
+			local av,bv=a.spec.Priority or 70,b.spec.Priority or 70
+			if av==bv then return a.order<b.order end
+			return av>bv
 		end)
+		local used=x+pad
+		local active={}
+		local count=0
+		for _,s in ipairs(ranked) do
+			local spec=s.spec
+			local symbol=config.Icons~=false and spec.Icon
+			local value=fieldValue(s)
+			local sample=value
+			if (s.id=="FPS" or s.id=="Ping") and spec.Text==nil then
+				sample=(spec.Prefix or "")..(s.id=="FPS" and "888" or "8888")..(spec.Suffix or "")
+			elseif s.id=="Time" and spec.Text==nil then
+				sample=({Short="88:88",Seconds="88:88:88",Twelve="88:88 PM"})[config.TimeFormat or "Short"]
+			end
+			local lead=symbol and 12+is or 8
+			local span=spec.Width or math.min(208,captionWidth(sample,fs)+lead+10-(small and 2 or 0))
+			span=math.max(span,lead+8)
+			local inset=(brand or count>0) and gap or 0
+			if used+inset+span<=max then
+				used+=inset+span
+				active[s]=true
+				s.width,s.lead,s.value,s.glyph=span,lead,value,symbol
+				count+=1
+			end
+		end
+		divider.Visible=brand and count>0 and config.Divider~=false and gap>=3
+		move(divider,t,{Position=px(x+gap/2,(h-cellH*.58)/2),Size=px(1,cellH*.58),BackgroundColor3=dim})
+		local first=true
+		for _,s in ipairs(list) do
+			if not active[s] then continue end
+			local spec=s.spec
+			if brand or not first then x+=gap end
+			first=false
+			local useChip=spec.Chip
+			if useChip==nil then useChip=not minimal and not presets[s.id] end
+			if minimal and (not config.Fields[s.id] or config.Fields[s.id].Chip==nil) then useChip=false end
+			styleGlyph(s,s.glyph,is,spec.IconColor or (useChip and color or dim))
+			move(s.chip,t,{BackgroundColor3=spec.Background or chip,BackgroundTransparency=useChip and 0 or 1})
+			move(s.chip.UICorner,t,{CornerRadius=UDim.new(0,math.min(radius,cellH*.31))})
+			s.label.TextSize=fs
+			s.label.TextColor3=spec.Color or fg
+			s.clip.Position=px(s.lead,0)
+			s.clip.Size=u(1,-s.lead-4,1,0)
+			updateText(s,s.value,math.min(.18,t))
+			if not s.visible then
+				s.node.Position=px(x,pad+6)
+				s.node.Size=px(s.width,cellH)
+				s.node.GroupTransparency=1
+			end
+			s.node.Visible,s.visible=true,true
+			move(s.node,t,{Position=px(x,pad),Size=px(s.width,cellH),GroupTransparency=0})
+			x+=s.width
+		end
+		for _,s in pairs(slots) do
+			if not active[s] and s.node.Visible then
+				s.visible=false
+				local fade=move(s.node,t*.5,{GroupTransparency=1,Position=px(s.node.Position.X.Offset,pad-5)})
+				local function finish()
+					if not widget.dead and not s.visible then s.node.Visible=false end
+				end
+				if fade then fade.Completed:Once(finish) else finish() end
+			end
+		end
+		widget.empty=not brand and count==0
+		move(bar,t,{Size=px(math.min(used,max),h)})
+	end
+
+	local function live(id)
+		local slot=slots[id]
+		return slot and slot.visible and slot.spec.Text==nil
+	end
+	local elapsed,frames=0,0
+	local function sample()
+		if live("Ping") and player then
+			local ok,seconds=pcall(player.GetNetworkPing,player)
+			metrics.Ping=ok and seconds>=0 and tostring(math.round(seconds*1000)) or "–"
+		end
+		for _,id in ipairs({"FPS","Ping","Time"}) do
+			if live(id) then
+				local slot=slots[id]
+				updateText(slot,fieldValue(slot),math.min(.16,duration()))
+			end
+		end
+	end
+	local function sync(visible)
+		if visible and (live("FPS") or live("Ping") or live("Time")) then
+			if widget.tick then return end
+			elapsed,frames=0,0
+			sample()
+			widget.tick=game:GetService("RunService").PreRender:Connect(function(dt)
+				elapsed+=dt
+				frames+=1
+				if elapsed<(config.Interval or .75) then return end
+				metrics.FPS=tostring(math.round(frames/elapsed))
+				elapsed,frames=0,0
+				sample()
+			end)
+		elseif widget.tick then
+			widget.tick:Disconnect()
+			widget.tick=nil
+		end
+	end
+	widget.draw=draw
+	local visibilityTween
+	widget.renderVisibility=function(visible)
+		sync(visible)
+		local t=duration()
+		if shown==visible and (t>0 or not visibilityTween) then return end
+		shown=visible
+		if visible and not bar.Visible then
+			bar.AnchorPoint=Vector2.new(0,.23)
+			bar.GroupTransparency=1
+		end
+		if visible then bar.Visible=true end
+		bar.Interactable=visible
+		local target=visible and 0 or 1
+		local tween=move(bar,visible and t or t*.7,{GroupTransparency=target,AnchorPoint=Vector2.new(0,.23*target)})
+		visibilityTween=tween
+		if not visible then
+			local function finish()
+				if widget.dead or shown or visibilityTween~=tween then return end
+				bar.Visible=false
+				self:_placeNotices()
+			end
+			if tween then tween.Completed:Once(finish) else finish() end
+		end
+	end
+	bar:GetPropertyChangedSignal("Size"):Connect(function()
+		if widget.dead or self.dead then return end
+		widget:_place()
+	end)
+	local detector=widget:_drag(bar)
+	local function apply(options)
+		config=options
+		widget.opts=config
+		widget.auto=config.AutoHide~=false
+		detector.Enabled=config.Draggable~=false
+		dirty=true
+		self:_refreshHUD()
+		return widget
+	end
+	function widget:Configure(patch)
+		assert(not self.dead,"Watermark was destroyed")
+		assert(patch.LayoutFlag==nil,"LayoutFlag is fixed at creation")
+		local nextOpts=merged(config,patch)
+		if patch.Position~=nil then
+			self.position=patch.Position
+			table.clear(self.locations)
+		end
+		if patch.Visible~=nil then self.visible=patch.Visible==true end
+		return apply(nextOpts)
 	end
 	function widget:SetFields(changes)
-		for key,slot in pairs(slots) do
-			local v=changes[key]
-			if v==nil then continue end
-			slot.enabled=v~=false
-			if key=="User" then setUser(v) end
+		local patch={Fields={}}
+		for id,v in pairs(changes) do
+			if presets[id] and (type(v)=="boolean" or (id=="User" and type(v)=="string")) then
+				patch[id]=v
+			else
+				patch.Fields[id]=v
+			end
 		end
-		self.window:_refreshHUD()
-		return self
+		return self:Configure(patch)
 	end
-	function widget:SetCompact(v)
-		compact=v==true
-		self.window:_refreshHUD()
-		return self
+	function widget:SetField(id,value)
+		return self:Configure({Fields={[id]={Text=value,Visible=true}}})
 	end
-	function widget:SetMaxWidth(width)
-		assert(width==nil or (finite(width) and width>=80),"MaxWidth must be at least 80")
-		limit=width
-		self.window:_refreshHUD()
-		return self
+	function widget:SetOrder(order) return self:Configure({Order=order}) end
+	function widget:SetTitle(value) return self:Configure({Title=value}) end
+	function widget:SetCompact(v) return self:Configure({Compact=v==true}) end
+	function widget:SetMaxWidth(v) return self:Configure({MaxWidth=v or false}) end
+	function widget:SetTheme(v) return self:Configure({Theme=v}) end
+	function widget:SetMotion(v) return self:Configure({Motion=v==true}) end
+	function widget:GetOptions()
+		local copy=cloneOptions(config)
+		copy.Visible,copy.Position=self.visible,self.position
+		return copy
 	end
-	widget:_drag(bar)
-	self:_refreshHUD()
-	return widget
+	return apply(config)
 end
 Window.Watermarker=Window.Watermark
+-- @endstudio
 
 -- Bind identity stays stable across sorting, re-entry and delayed removal.
 local function hotkeyState(win,bind,opts,activeOnly)
@@ -6585,6 +6924,6 @@ function Window:Hotkeys(opts)
 end
 Window.HotKeys=Window.Hotkeys
 
-UI.Version="1.10.0"
+UI.Version="1.11.0"
 UI.Icon=icon
 return UI

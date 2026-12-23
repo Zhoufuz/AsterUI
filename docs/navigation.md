@@ -58,7 +58,7 @@ theme:Select()
 | 切换页面 | 单击标签 | 轻点标签 |
 | 调整顺序 | 按住标签拖到插入线 | 长按约 0.4 秒，出现浮动标签后拖动 |
 | 编辑、置顶、移动分组 | 右键标签 | 长按后松开 |
-| 查看全部标签 | 点顶部的页面路径或组名 | 点组名 |
+| 查看全部标签 | 点顶部的页面路径或组名 | 点组名或当前页名称 |
 
 - 在宽屏下，点 Aster 旁边的按钮就能收起或展开侧栏。收起后悬停可以看到名称。没有专属图标的标签使用窗口图标。
 - 拖到导航边缘可自动滚动。拖出导航区域再松手可取消。普通滑动只滚动列表。
@@ -82,9 +82,30 @@ theme:Select()
 
 ### 设置位置和样式
 
-默认位置 `Auto` 在标签至少有 14 个、可用区域宽度至少 880 且高度至少 320 时启用侧栏。指定 `Left` 或 `Right` 可在宽度至少 756、高度至少 320 时使用侧栏。空间不足时自动切换为单行标签栏。要始终使用横向标签栏，选择 `Top` 或 `Bottom`。
+| `Navigation.Position` | 标签位置 |
+| --- | --- |
+| `Auto`（默认） | 至少有 14 个标签，且可用宽度达到 880、高度达到 320 时显示左侧栏。其他情况使用顶部标签栏 |
+| `Left`、`Right` | 始终使用指定的一侧。即使只有一个标签或在手机竖屏下，也会保留侧栏 |
+| `Top`、`Bottom` | 始终使用顶部或底部横向标签栏 |
 
-`Style` 支持 `Solid`、`Soft` 和 `Line`。以下示例启用左侧栏，允许用户拖动、置顶和编辑标签。在 Studio 中将完整的 [AsterUI.rbxm](https://raw.githubusercontent.com/Zhoufuz/AsterUI/main/AsterUI.rbxm) 导入 `ReplicatedStorage`，保留两个子模块。
+侧栏展开后如果控件区过窄，或可用高度不足，侧栏会临时缩成图标栏。此时顶部保留当前页入口和搜索。可用空间恢复后，侧栏回到上次手动选择的状态。拖动、置顶和当前页面都不受影响。
+
+{% tabs %}
+{% tab title="左侧 · 手机" %}
+![竖屏左侧图标栏，右侧显示单列控件](screenshots/Aster-Side-Left.jpg)
+{% endtab %}
+{% tab title="右侧 · 手机" %}
+![竖屏右侧图标栏，左侧显示单列控件](screenshots/Aster-Side-Right.jpg)
+{% endtab %}
+{% endtabs %}
+
+```luau
+win:SetNavigation({Position = "Right", Width = 184, CompactWidth = 52})
+local compactNow = win:IsIconRail()
+local userChoice = win:IsSidebarCollapsed()
+```
+
+`Style` 支持 `Solid`、`Soft` 和 `Line`。以下示例启用左侧栏，允许用户拖动、置顶和编辑标签。在 Studio 中将完整的 [AsterUI.rbxm](https://raw.githubusercontent.com/Zhoufuz/AsterUI/main/AsterUI.rbxm) 导入 `ReplicatedStorage`，保留 `Navigation`、`ViewportFrame`、`Watermark` 三个子模块。
 
 ```luau
 local ui = require(game:GetService("ReplicatedStorage"):WaitForChild("AsterUI"))
@@ -114,7 +135,8 @@ preview:Group("模型", "cube"):Value({Label = "显示模式", Text = "预览"})
 
 | 接口 | 作用 |
 | --- | --- |
-| `win:SetSidebarCollapsed(true)`、`win:IsSidebarCollapsed()` | 切换或读取侧栏折叠偏好 |
+| `win:SetSidebarCollapsed(true)`、`win:IsSidebarCollapsed()` | 切换或读取手动折叠偏好，临时收起不改变此值 |
+| `win:IsIconRail()` | 当前是否显示图标栏。横向导航、展开的侧栏和最小化状态都返回 `false` |
 | `preview:SetPinned(true)`、`preview:IsPinned()` | 设置或查询置顶 |
 | `preview:MoveTo(1)` | 在当前组或置顶区移动到第一个位置 |
 | `preview:SetTabGroup("工具")` | 更换所属组。传 `nil` 取消分组 |

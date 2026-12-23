@@ -9,11 +9,11 @@
   <a href="https://raw.githubusercontent.com/Zhoufuz/AsterUI/main/AsterUI.rbxm"><strong>下载模块</strong></a>&ensp;·&ensp;<a href="#快速接入">快速接入</a>&ensp;·&ensp;<a href="https://golt.gitbook.io/aster-ui/">GitBook</a>&ensp;·&ensp;<a href="docs/gallery.md">图集</a>
 </p>
 
-**Aster UI 1.10.0** 用一份脚本适配桌面和手机。宽屏可收起侧栏，手机竖屏时各组控件自动排成一列。
+**Aster UI 1.11.0** 用一份脚本适配桌面和手机。手动选左侧或右侧后，窄屏会保留同侧图标栏。[水印](docs/watermark.md)支持自定义字段、动态换序和数值滚动。
 
 ## 快速接入
 
-1. 在 Roblox Studio 中将 [AsterUI.rbxm](https://raw.githubusercontent.com/Zhoufuz/AsterUI/main/AsterUI.rbxm) 整体导入 `ReplicatedStorage`，保留 `Navigation` 和 `ViewportFrame` 两个子模块。
+1. 在 Roblox Studio 中将 [AsterUI.rbxm](https://raw.githubusercontent.com/Zhoufuz/AsterUI/main/AsterUI.rbxm) 整体导入 `ReplicatedStorage`，保留 `Navigation`、`ViewportFrame`、`Watermark` 三个子模块。
 2. 在 `StarterPlayer` 下找到 `StarterPlayerScripts`，新建一个 `LocalScript`。粘贴以下代码后点击 **Play**。
 
 ```luau
