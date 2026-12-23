@@ -8,6 +8,12 @@
   <a href="https://golt.gitbook.io/aster-ui/"><strong>GitBook 文档</strong></a> · <a href="#快速接入">快速接入</a> · <a href="https://golt.gitbook.io/aster-ui/gallery">图集</a> · <a href="src/main.luau">源码</a>
 </p>
 
+## 标签页分组
+
+**1.8.0** 支持[按用途组织标签页](docs/navigation.md#标签页分组)。点标签栏左侧的组名，可以直接选页面，也可以点组名回到上次浏览的页面。手机上仍然只占一行导航。
+
+[![界面和组件两组标签页的总览](docs/screenshots/Aster-TabGroups.jpg)](docs/navigation.md#标签页分组)
+
 ## 3D 模型预览
 
 **1.7.0** 新增 [ViewportFrame 控件](docs/viewport.md)。拖动模型查看不同角度，点加减按钮缩放，点取景框复位。预览使用独立相机，支持桌面和手机。
@@ -51,7 +57,7 @@
 
 ### Roblox Studio
 
-1. 下载 [AsterUI.rbxm](https://raw.githubusercontent.com/Zhoufuz/AsterUI/main/AsterUI.rbxm)，在 Studio 中将整个模块导入 `ReplicatedStorage`。升级时替换旧模块，保留新模块下的 `ViewportFrame` 子模块。
+1. 下载 [AsterUI.rbxm](https://raw.githubusercontent.com/Zhoufuz/AsterUI/main/AsterUI.rbxm)，在 Studio 中将整个模块导入 `ReplicatedStorage`。升级时替换旧模块，保留新模块下的 `Navigation` 和 `ViewportFrame` 子模块。
 2. 在 `StarterPlayer → StarterPlayerScripts` 中创建 `LocalScript`，用 `require` 导入模块。
 
 ```luau

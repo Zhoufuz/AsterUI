@@ -1,4 +1,4 @@
--- Aster UI · v1.7.2 · Client ModuleScript
+-- Aster UI · v1.8.0 · Client ModuleScript
 -- In Roblox Studio, require ReplicatedStorage.AsterUI from a LocalScript.
 local TweenService = game:GetService("TweenService")
 local Players = game:GetService("Players")
@@ -517,19 +517,90 @@ function Window:SetNotificationPosition(bottom)
 	self:_placeNotices()
 end
 
+-- @studio Navigation Window,Page,plain,captionWidth,move,px,pct,u,full,center,box,button,text,icon,new,stroke,scroll,hover,readable,ink,muted,subtle,glass,line,white,bold,medium
+local TabGroup={}
+TabGroup.__index=TabGroup
+
+local function newGroup(window,title)
+	return setmetatable({window=window,title=title,pages={}},TabGroup)
+end
+
+function Window:TabGroup(title)
+	assert(type(title)=="string" and plain(title):find("%S"),"Expected a tab group name")
+	for _,group in ipairs(self.tabGroups) do
+		if group.title==title then return group end
+	end
+	local group=newGroup(self,title)
+	table.insert(self.tabGroups,group)
+	return group
+end
+
+function TabGroup:Tab(title)
+	return self.window:Tab(title,self)
+end
+
+function TabGroup:Select()
+	local page=self.last or self.pages[1]
+	if page then page:Select() end
+	return page
+end
+
+function Window:_tabGroup(group)
+	if group==nil then return self.ungrouped end
+	if type(group)=="string" then return self:TabGroup(group) end
+	assert(getmetatable(group)==TabGroup and group.window==self,"Expected a tab group from this window")
+	return group
+end
+
+-- Page numbers stay global. Moving a tab only changes the local navigation order.
+function Page:SetTabGroup(group)
+	local win=self.window
+	group=win:_tabGroup(group)
+	local old=self.tabGroup
+	if old==group then return self end
+	table.remove(old.pages,table.find(old.pages,self))
+	if old.last==self then old.last=nil end
+	local i=#group.pages+1
+	while i>1 and group.pages[i-1].index>self.index do i-=1 end
+	table.insert(group.pages,i,self)
+	self.tabGroup=group
+	if self==win.current then group.last=self end
+	win:_dismissPopup()
+	win:_layoutTabs()
+	return self
+end
+
+function Window:_initTabs()
+	self.tabGroups={}
+	self.ungrouped=newGroup(self,"未分组")
+	local b=self.allTabs
+	local stack,tint=icon(b,"stack",u(0,19,.5,0),18,muted)
+	stack.Name="Stack"
+	text(b,"GroupName","",px(34,0),u(1,-55,1,0),17,ink,bold)
+	self:_bind(function(c) tint(c:Lerp(ink,.3)) end)
+end
+
+function Window:_stepTab(delta)
+	if not self.current then return end
+	local pages=self.current.tabGroup.pages
+	local i=table.find(pages,self.current)
+	pages[(i-1+delta)%#pages+1]:Select()
+end
+
 -- Navigation keeps a compact segmented control for a few tabs. Larger
 -- sets have previous/next buttons, native touch scrolling and a page picker.
 function Window:_revealCurrent(duration)
-	if self.mini or not self.current then return end
+	if self.mini or not self.current or not self.tabWidth then return end
 	local t=duration or 0
 	self.thumb.Visible=true
 	move(self.thumb,t,{Position=self.current.nav.Position,Size=self.current.nav.Size})
 	local width=self.nav.AbsoluteWindowSize.X
 	if width<1 then return end
 	local slot=self.tabWidth*self.scale.Scale
-	local index=self.current.index
+	local pages=self.current.tabGroup.pages
+	local index=table.find(pages,self.current)
 	local first=math.clamp(index-1-math.floor((self.visibleCount-1)/2),0,
-		math.max(0,#self.pages-self.visibleCount))
+		math.max(0,#pages-self.visibleCount))
 	local x=math.min(first*slot,math.max(0,self.nav.AbsoluteCanvasSize.X-width))
 	move(self.nav,t,{CanvasPosition=Vector2.new(math.round(x),0)})
 end
@@ -546,9 +617,28 @@ function Window:ShowTabs()
 	if count==0 then return end
 	local scale=self.scale.Scale
 	local size=self.safe.AbsoluteSize/scale
-	local cols=size.X>=580 and 3 or 2
-	local rows=math.ceil(count/cols)
-	local w,h=math.min(494,size.X-24),math.min(78+rows*52,size.Y-24,436)
+	local w=math.min(494,size.X-24)
+	local sections,height={},0
+	local function section(group)
+		local count=#group.pages
+		if count==0 then return end
+		local cols=size.X>=580 and 3 or 2
+		if self.grouped then
+			-- Fit up to three short titles, then balance the rows within this group.
+			local need=108
+			for _,page in ipairs(group.pages) do
+				need=math.max(need,captionWidth(page.title,17)+58)
+			end
+			local capacity=math.clamp(math.floor((w-26)/need),1,3)
+			cols=math.ceil(count/math.ceil(count/capacity))
+			if height>0 then height+=10 end
+		end
+		table.insert(sections,{group=group,y=height,cols=cols})
+		height+=(self.grouped and 40 or 0)+math.ceil(count/cols)*52
+	end
+	for _,group in ipairs(self.tabGroups) do section(group) end
+	section(self.ungrouped)
+	local h=math.min(78+height,size.Y-24,436)
 	local shield=button(self.safe,"TabPicker",px(0,0),full,ink)
 	self.popup=shield
 	shield.BackgroundTransparency,shield.ZIndex=1,20
@@ -563,66 +653,103 @@ function Window:ShowTabs()
 	sheet.Position=u(.5,0,.5,14)
 	move(sheet,self.speed,{Position=pct(.5,.5)})
 	text(sheet,"Title","全部标签",px(21,0),px(130,60),21,ink,bold)
-	text(sheet,"Count",string.format("%02d  /  %02d",self.current.index,count),
-		u(1,-160,0,0),px(92,60),16,subtle,bold,Enum.TextXAlignment.Right)
+	local status=self.grouped and string.format("%d 组  ·  %d 页",#sections,count) or string.format("%02d  /  %02d",self.current.index,count)
+	text(sheet,"Count",status,u(1,-192,0,0),px(124,60),16,subtle,bold,Enum.TextXAlignment.Right)
 	local close=button(sheet,"Close",u(1,-51,0,13),px(34,34),white,17)
 	icon(close,"close",pct(.5,.5),16,muted)
 	close.Activated:Connect(function() self:_dismiss() end)
 	local list=scroll(sheet,"List")
 	list.Size,list.Position=u(1,-26,1,-70),px(13,58)
-	list.CanvasSize=px(0,rows*52+4)
-	local cell=(w-26)/cols
-	for i,page in ipairs(self.pages) do
-		local active=page==self.current
-		local at=px((i-1)%cols*cell+4,math.floor((i-1)/cols)*52+4)
-		local b=button(list,"Item"..i,at,px(cell-8,44),active and self.accent or white,12)
-		stroke(b,active and self.accent or line,active and 0 or .52)
-		text(b,"Index",string.format("%02d",i),px(12,0),u(0,25,1,0),14,
-			active and readable(self.accent) or subtle,bold)
-		text(b,"Title",page.title,px(39,0),u(1,-45,1,0),17,active and readable(self.accent) or ink,active and bold or medium)
-		b.Activated:Connect(function() page:Select() end)
+	local focus=0
+	for n,row in ipairs(sections) do
+		local section,y,cols=row.group,row.y,row.cols
+		local cell=(w-26)/cols
+		if self.grouped then
+			local selected=section==self.current.tabGroup
+			local tint=selected and self.accent:Lerp(ink,.3) or muted
+			local heading=button(list,"Group"..n,px(4,y),u(1,-8,0,40),white,10)
+			heading.BackgroundTransparency=1
+			hover(heading,.42)
+			icon(heading,"stack",u(0,15,.5,0),17,tint)
+			text(heading,"Title",section.title,px(31,0),u(1,-97,1,0),18,tint,bold)
+			text(heading,"Count",#section.pages.." 页",u(1,-67,0,0),u(0,44,1,0),14,subtle,medium,Enum.TextXAlignment.Right)
+			icon(heading,"right",u(1,-10,.5,0),14,subtle)
+			heading.Activated:Connect(function() section:Select() end)
+			y+=40
+		end
+		for j,page in ipairs(section.pages) do
+			local active=page==self.current
+			local rowY=y+math.floor((j-1)/cols)*52
+			if active then focus=rowY end
+			local at=px((j-1)%cols*cell+4,rowY+4)
+			local b=button(list,"Item"..page.index,at,px(cell-8,44),active and self.accent or white,12)
+			stroke(b,active and self.accent or line,active and 0 or .52)
+			text(b,"Index",string.format("%02d",page.index),px(12,0),u(0,25,1,0),14,
+				active and readable(self.accent) or subtle,bold)
+			text(b,"Title",page.title,px(39,0),u(1,-45,1,0),17,active and readable(self.accent) or ink,active and bold or medium)
+			b.Activated:Connect(function() page:Select() end)
+		end
 	end
-	local row=math.floor((self.current.index-1)/cols)
-	list.CanvasPosition=Vector2.new(0,math.max(0,(row*52-(h-124)/2)*scale))
+	list.CanvasSize=px(0,height+4)
+	list.CanvasPosition=Vector2.new(0,math.max(0,(focus-(h-124)/2)*scale))
 end
 
 function Window:_layoutTabs(w,pad,bar)
+	local grouped=#self.ungrouped.pages<#self.pages
+	self.grouped=grouped
 	if self.mini then
 		self.nav.Visible,self.prevTab.Visible,self.nextTab.Visible,self.allTabs.Visible=false,false,false,false
 		return
 	end
-	local count=math.max(1,#self.pages)
-	local stacked=self.stacked
-	local available=stacked and w-pad*2 or math.min(w-304,508)
-	-- Reserve room for navigation only if the actual captions need it.
+	if w then
+		self.tabSpace=self.stacked and w-pad*2 or math.min(w-304,508)
+		self.tabY=self.stacked and bar+22 or bar/2
+	end
+	if not self.tabSpace then return end
+	local first=self.current or self.pages[1]
+	local group=first and first.tabGroup or self.ungrouped
+	local pages=group.pages
+	local count=math.max(1,#pages)
+	local available,y=self.tabSpace,self.tabY
+	-- The group menu replaces the count button, keeping one row even on phones.
+	local menu=self.allTabs
+	local left=0
+	if grouped then
+		left=math.clamp(captionWidth(group.title,17)+70,112,math.max(112,math.min(174,available*.42)))
+		menu.GroupName.Text=group.title
+	end
+	menu.GroupName.Visible,menu.Stack.Visible,menu.Count.Visible=grouped,grouped,not grouped
+	menu.Size=px(grouped and left-8 or 48,40)
+	menu.Count.Text=tostring(#self.pages)
 	local slot,required=62,8
 	for _,page in ipairs(self.pages) do
-		slot=math.max(slot,page.slot)
-		required+=page.slot
+		page.nav.Visible=page.tabGroup==group
+		if page.nav.Visible then
+			slot=math.max(slot,page.slot)
+			required+=page.slot
+		end
 	end
-	local overflow=required>available
-	local total=(stacked or overflow) and available or math.min(available,math.max(288,count*math.max(86,slot)+8))
-	if not stacked then self.brand.Size=u(0,(w-total)/2-68,1,0) end
-	local y=stacked and bar+22 or bar/2
-	local width=total-(overflow and 128 or 0)
+	local overflow=required+left>available and count>1
+	local total=(self.stacked or overflow) and available or math.min(available,math.max(288,left+count*math.max(86,slot)+8))
+	if not self.stacked then self.brand.Size=u(0,(self.width-total)/2-68,1,0) end
+	local right=overflow and not grouped and 48 or 0
+	local width=total-left-right-(overflow and 80 or 0)
 	local visible=overflow and math.max(1,math.floor((width-8)/slot)) or count
 	local tabW=(width-8)/visible
 	self.visibleCount,self.tabWidth=visible,tabW
-	self.nav.Visible=not self.mini
+	self.nav.Visible=true
 	self.nav.Size=px(width,44)
-	self.nav.Position=u(.5,overflow and -24 or 0,0,y)
+	self.nav.Position=u(.5,(left-right)/2,0,y)
 	self.nav.CanvasSize=px(tabW*count+8,0)
 	self.nav.ScrollingEnabled=overflow
-	self.prevTab.Position=u(.5,18-total/2,0,y)
-	self.nextTab.Position=u(.5,total/2-66,0,y)
-	self.allTabs.Position=u(.5,total/2-22,0,y)
-	for _,b in ipairs({self.prevTab,self.nextTab,self.allTabs}) do
-		b.Visible=overflow and not self.mini
-	end
-	self.allTabs.Count.Text=tostring(#self.pages)
+	self.prevTab.Position=u(.5,left+18-total/2,0,y)
+	self.nextTab.Position=u(.5,total/2-right-18,0,y)
+	self.prevTab.Visible,self.nextTab.Visible=overflow,overflow
+	menu.Position=u(.5,grouped and (left-8-total)/2 or total/2-22,0,y)
+	menu.Visible=grouped or overflow
 	-- Share spare space between mixed-length titles instead of hiding short tabs.
 	local x=4
-	for _,page in ipairs(self.pages) do
+	for _,page in ipairs(pages) do
 		local size=not overflow and slot>tabW and page.slot+(width-required)/count or tabW
 		page.nav.Size=px(size,36)
 		page.nav.Position=px(x,4)
@@ -630,6 +757,7 @@ function Window:_layoutTabs(w,pad,bar)
 	end
 	self:_revealCurrent()
 end
+-- @endstudio
 
 function Window:_layout(animate)
 	local size=self.safe.AbsoluteSize
@@ -834,15 +962,12 @@ function UI.new(config)
 		b.Activated:Connect(callback)
 		return b
 	end
-	local function step(d)
-		local count=#self.pages
-		if count>0 then self:SelectTab((self.current.index-1+d)%count+1) end
-	end
-	self.prevTab=navigationButton("PreviousTab","left",34,function() step(-1) end)
-	self.nextTab=navigationButton("NextTab","right",34,function() step(1) end)
+	self.prevTab=navigationButton("PreviousTab","left",34,function() self:_stepTab(-1) end)
+	self.nextTab=navigationButton("NextTab","right",34,function() self:_stepTab(1) end)
 	self.allTabs=navigationButton("AllTabs","down",48,function() self:ShowTabs() end)
 	self.allTabs.Icon.Position=u(1,-12,.5,0)
 	text(self.allTabs,"Count","0",px(2,0),u(1,-19,1,0),16,ink,bold,Enum.TextXAlignment.Center)
+	self:_initTabs()
 	local function reveal() self:_revealCurrent() end
 	self.nav:GetPropertyChangedSignal("AbsoluteCanvasSize"):Connect(reveal)
 	self.nav:GetPropertyChangedSignal("AbsoluteWindowSize"):Connect(reveal)
@@ -876,8 +1001,9 @@ function UI.new(config)
 	return self
 end
 
-function Window:Tab(title)
-	local page=setmetatable({window=self,title=title,items={},width=696,index=#self.pages+1},Page)
+function Window:Tab(title,group)
+	group=self:_tabGroup(group)
+	local page=setmetatable({window=self,title=title,tabGroup=group,items={},width=696,index=#self.pages+1},Page)
 	page.body=scroll(self.deck,"Page"..(#self.pages+1))
 	page.body.Visible=false
 	page.nav=button(self.nav,"Tab"..(#self.pages+1),px(0,0),px(100,36),white,12)
@@ -897,6 +1023,7 @@ function Window:Tab(title)
 	b.MouseLeave:Connect(function() over=false paint() end)
 	b.Activated:Connect(function() page:Select() end)
 	table.insert(self.pages,page)
+	table.insert(group.pages,page)
 	self:_bind(paint)
 	self:_layout()
 	if not self.current then page:Select() end
@@ -922,6 +1049,8 @@ function Page:Select()
 	local old=win.current
 	local t=win.speed>0 and old and old~=self and not win.mini and win.frame.Visible and win.transitionTime or 0
 	win.current=self
+	self.tabGroup.last=self
+	if old and old.tabGroup~=self.tabGroup then win:_layoutTabs() end
 	if old then old.paint() end
 	self.paint()
 	if old~=self then
@@ -2519,7 +2648,8 @@ function Window:Find(query)
 		if label=="" or not row.Parent or row:GetAttribute("Hidden") then return end
 		local groupName=group and group.frame.Heading.Text or ""
 		local title=plain(label):lower()
-		local haystack=plain(table.concat({title,page.title,groupName,extra or ""}," ")):lower()
+		local section=self.grouped and page.tabGroup.title or ""
+		local haystack=plain(table.concat({title,section,page.title,groupName,extra or ""}," ")):lower()
 		for term in q:gmatch("%S+") do
 			if not haystack:find(term,1,true) then return end
 		end
@@ -2651,10 +2781,11 @@ function Window:OpenSearch(initial)
 		local b,hit=slot.node,items[i]
 		b.Name="Result"..i
 		b.Title.Text=hit.Label
+		local prefix=self.grouped and hit.Page.tabGroup.title.."   /   " or ""
 		if hit.Frame==hit.Page.body then
-			b.Path.Text=string.format("标签  %02d  /  %02d",hit.Page.index,#self.pages)
+			b.Path.Text=prefix..string.format("标签  %02d  /  %02d",hit.Page.index,#self.pages)
 		else
-			b.Path.Text=hit.Page.title.."   /   "..(hit.Group and hit.Group.frame.Heading.Text or "页面操作")
+			b.Path.Text=prefix..hit.Page.title.."   /   "..(hit.Group and hit.Group.frame.Heading.Text or "页面操作")
 		end
 		if slot.icon then slot.icon:Destroy() end
 		slot.icon,slot.tint=icon(b.IconPlate,hit.Icon,pct(.5,.5),18,self.accent)
@@ -5487,6 +5618,6 @@ function Window:Hotkeys(opts)
 end
 Window.HotKeys=Window.Hotkeys
 
-UI.Version="1.7.2"
+UI.Version="1.8.0"
 UI.Icon=icon
 return UI

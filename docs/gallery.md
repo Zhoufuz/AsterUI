@@ -26,11 +26,14 @@
 
 ## 标签与查找
 
-点顶部的数字展开全部标签，点放大镜按名字或关键词查找控件。[添加标签和搜索](navigation.md)
+点顶部的组名或数字展开全部标签，点放大镜按组名、页面名或关键词查找控件。[添加标签和搜索](navigation.md)
 
 {% tabs %}
 {% tab title="全部标签" %}
 ![十二个标签的网格总览](screenshots/Aster-Tabs.png)
+{% endtab %}
+{% tab title="标签页分组" %}
+![点组名返回上次浏览的页面，点标签直接切页](screenshots/Aster-TabGroups.jpg)
 {% endtab %}
 {% tab title="快速查找" %}
 ![搜索颜色后出现四个匹配结果](screenshots/Aster-Find.png)

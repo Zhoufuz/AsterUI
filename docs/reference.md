@@ -4,7 +4,8 @@
 
 | 接口 | 主要参数与返回值 |
 | --- | --- |
-| `win:Tab(title)` | 返回页面。使用 `page:Select()`、`win:SelectTab(12)`、`win:ShowTabs()`。 |
+| `win:Tab(title, tabGroup?)` | 返回页面。第二个参数可传组名或标签组。使用 `page:Select()`、`win:SelectTab(12)`、`win:ShowTabs()`。 |
+| [`win:TabGroup(name)`](navigation.md#标签页分组) | `tabs:Tab(title)` 创建组内页面，`tabs:Select()` 回到上次浏览的页面。用 `page:SetTabGroup(tabs)` 移动已有页面，传 `nil` 取消分组。 |
 | [`win:Watermark`、`win:Hotkeys`、`win:QuickButton`](hud.md) | 可拖动的水印、快捷键面板和快捷按钮。支持富文本、独立显隐和位置调整。 |
 | `page:Group(title, icon, opts)` | 宽屏双列，窄屏纵向排列。短开关可并排，详见[紧凑布局](compact.md)。支持 `Collapsible`、`Collapsed`、`group:Collapse(bool)`。 |
 | `page:Custom(height)` | 返回可放置自定义内容的 Frame。 |
