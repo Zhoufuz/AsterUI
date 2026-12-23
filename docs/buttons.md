@@ -1,4 +1,10 @@
+---
+description: 从一个主按钮开始，加入次操作、子菜单、输入弹窗和确认步骤。
+---
+
 # 按钮、菜单与弹窗
+
+![主次按钮、分体菜单和同步中的加载按钮](screenshots/Aster-Buttons.jpg)
 
 ## 主次按钮
 
@@ -36,7 +42,7 @@ tools:Button({Label = "更多操作", Variant = "Secondary", Items = menu})
 - 样式为 `Primary`、`Secondary`、`Ghost`、`Danger`。支持 `button:SetLoading(true, "保存中…")` 和 `button:SetLoading(false)`。
 - 菜单可直接用 `win:Menu({Title="操作",Items=menu})`，也可用 `group:Submenu(...)`。开关可用 `Settings=menu` 添加独立设置入口。子菜单点左上角箭头返回，点叶子项默认关闭整条菜单。设 `KeepOpen=true` 保留菜单。
 
-![带返回操作的二级菜单](screenshots/Aster-Submenu.png)
+![带返回操作的二级菜单](screenshots/Aster-Submenu.jpg)
 
 ## 确认、输入和自定义操作
 
@@ -51,11 +57,11 @@ group:Button({
             Title = "选择主题", Message = "也可以保留当前配色。",
             Buttons = {
                 {Id = "Cancel", Label = "取消", Variant = "Ghost"},
-                {Id = "Blue", Label = "暮蓝", Activated = function()
-                    win:SetAccent(Color3.fromHex("547495"))
+                {Id = "Violet", Label = "紫罗兰", Activated = function()
+                    win:SetAccent(Color3.fromHex("7840E0"))
                 end},
-                {Id = "Green", Label = "晨雾", Variant = "Primary", Activated = function()
-                    win:SetAccent(Color3.fromHex("467B76"))
+                {Id = "Blue", Label = "晴空", Variant = "Primary", Activated = function()
+                    win:SetAccent(Color3.fromHex("2155F5"))
                 end},
             },
         })
@@ -63,4 +69,4 @@ group:Button({
 })
 ```
 
-![带自定义按钮的三选项弹窗](screenshots/Aster-Dialog.png)
+![带自定义按钮的三选项弹窗](screenshots/Aster-Dialog.jpg)

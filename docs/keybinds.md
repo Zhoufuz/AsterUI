@@ -1,3 +1,7 @@
+---
+description: 为窗口、开关或单次操作分配键盘按键，并处理取消和冲突。
+---
+
 # 按键绑定
 
 ## 为开关绑定快捷键
@@ -24,6 +28,6 @@ local bind = group:Keybind({
 - 仅接收键盘键。触摸、鼠标按键、Esc 和左右方向键不录入。Esc 保留给 Roblox。输入框聚焦、显示模态层或监听按键期间不会触发已绑定操作。同一窗口不能重复占用同一个键。
 - 可调用 `bind:Listen()`、`bind:Cancel()`、`bind:Clear()`、`bind:Set("K")`、`bind:Set(Enum.KeyCode.K)`、`bind:Get()`。不支持的键或冲突会返回 `false, 原因`。按键动作使用 InputContext，不拦截游戏自身的输入。尽量避开移动、跳跃等游戏已有按键。
 
-![示意键位 K 和 P，由用户自行设置](screenshots/Aster-Keys.png)
+![示例中用 F2 显示窗口，F3 打开搜索，未设置的键位显示 None](screenshots/Aster-Keys.jpg)
 
 也可以在 `Toggle` 的参数表中加入 `Keybind = {Label = "提示音快捷键", Flag = "soundKey"}`，为它创建关联的按键控件。两种写法选其一。

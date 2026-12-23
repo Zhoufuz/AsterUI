@@ -1,8 +1,12 @@
+---
+description: 设置可拖动的快捷键面板、快捷按钮和浮标，分别保存横竖屏位置。
+---
+
 # 悬浮组件与富文本
 
 隐藏窗口后，轻点 Aster 浮标就能重新打开。按住拖动可调整位置，移动超过 6 像素后松手不会打开窗口。最小化会保留可拖动的标题栏，同时关闭整屏底色和弹窗遮罩。若项目另外创建了模糊效果，可按本页末尾的示例同步。
 
-![Studio 中隐藏窗口后，左侧显示浮标和四个快捷键，右侧显示水印和快捷按钮](screenshots/Aster-HUD.jpg)
+![Studio 中隐藏窗口后，左侧显示浮标和快捷键面板，右侧显示水印和快捷按钮](screenshots/Aster-HUD.jpg)
 
 ## 快速接入
 
@@ -21,7 +25,7 @@ local shadow = group:Toggle({
 group:Keybind({Label = "显示窗口", WindowToggle = true, Flag = "windowKey"})
 
 local watermark = win:Watermark({
-    Title = 'Aster <font color="rgb(65,132,124)">UI</font>',
+    Title = 'Aster <font color="rgb(33,85,245)">UI</font>',
     User = true, FPS = true, Ping = true, Time = true,
 })
 local keys = win:Hotkeys({Style = "Glass", ShowUnbound = true, MaxRows = 5})
@@ -36,20 +40,11 @@ group:Button({
 
 ## 水印
 
-拖动水印任意位置即可移动。`win:Watermarker()` 和 `win:Watermark()` 是同一个接口。
-
-| 参数 | 用法 |
-| --- | --- |
-| `Title` | 默认使用窗口标题。可调用 `watermark:SetTitle(text)` 更新 |
-| `User` | 默认显示本地玩家的显示名。可以传入固定文本或设为 `false` |
-| `FPS`、`Ping`、`Time` | 分别控制帧率、网络往返延迟和时钟，默认开启。窄屏优先保留标题和帧率 |
-| `Theme` | 默认浅色，传入 `"Dark"` 使用深色。快捷按钮和磨砂样式的快捷键面板也支持 |
-
-隐藏水印或销毁窗口后会断开采样连接。水印截图使用自定义名称 Studio。
+[水印指南](watermark.md)介绍字段选择、深色主题、紧凑模式和运行时调整。用 `watermark:SetFields({Time = false})` 可以只隐藏时钟，保留玩家名称、帧率和延迟。
 
 ## 快捷键面板
 
-![Hotkeys 面板在 Studio 中显示开关状态和数值](screenshots/Aster-Hotkeys.png)
+![Hotkeys 面板在 Studio 中显示开关状态和数值](screenshots/Aster-Hotkeys.jpg)
 
 `win:Hotkeys()` 默认使用图中的分块样式。拖动标题可以移动，面板中心越过屏幕中线时，图标和名称左右换位。松手后，右侧面板会保持与屏幕右边缘的距离，最长一行消失时也不会跳位。点标题可折叠或展开，点某一行会触发对应操作。
 
@@ -57,9 +52,10 @@ group:Button({
 
 ### 让数值跟随滑块
 
-在上面的快速接入示例里，把 `win:Hotkeys(...)` 那一行换成 `local keys = win:Hotkeys()`，再加入下面的控件。给“切换补光”绑定一个键，拖动亮度滑块，面板方块中的数字会跟着变化。
+把这段代码接在本页的快速接入示例后。第一行将磨砂面板替换为分块面板。给「切换补光」绑定按键，拖动亮度滑块，方块中的数字会跟着变化。
 
 ```luau
+keys = win:Hotkeys()
 local level = group:Slider({Label = "亮度", Min = 0, Max = 100, Default = 100})
 local light = group:Toggle({Label = "补光", Default = true})
 local key = group:Keybind({
@@ -75,6 +71,8 @@ local key = group:Keybind({
 
 ### 运行时调整
 
+以下方法用于上一节创建的分块面板。如果保留了 `Style = "Glass"`，可使用 `keys:SetCollapsed(true)` 收起面板，行数则在创建时通过 `MaxRows` 指定。
+
 ```luau
 keys:SetScale(0.75)
 keys:SetOnlyActive(false)
@@ -82,13 +80,13 @@ keys:SetShowKeys(true)
 keys:SetMaxRows(5)
 ```
 
-这四个方法用于默认的分块样式，调整时保留当前拖动位置。用 `keys:SetMaxRows(nil)` 恢复按屏幕高度计算。滚动后，如果上方的项目被移除，面板会尽量保持当前首行的位置。
+调整时会保留当前拖动位置。用 `keys:SetMaxRows(nil)` 恢复按屏幕高度计算。滚动后，如果上方的项目被移除，面板会尽量保持当前首行的位置。
 
 长键名独占一行，`RightControl` 显示为 `RCtrl`，`KeypadSeven` 显示为 `Num7`。`key:Get()` 仍返回原始键名。开关图标和短数字保留方形底块。自定义数值优先于键名。
 
-![包含 12 个绑定的面板，一次显示 5 行](screenshots/Aster-Hotkeys-List.png)
+![包含 12 个绑定的面板，一次显示 5 行](screenshots/Aster-Hotkeys-List.jpg)
 
-![面板在右侧显示快捷键和数值](screenshots/Aster-Hotkeys-Right.png)
+![面板在右侧显示快捷键和数值](screenshots/Aster-Hotkeys-Right.jpg)
 
 ### 创建选项
 
@@ -149,7 +147,7 @@ win:QuickButton({Label = "阴影", Target = shadow, LayoutFlag = "shadowButtonLa
 
 ## 富文本
 
-![编辑水印标题时能修改原始标签，输入框失焦后显示渲染结果](screenshots/Aster-RichText.jpg)
+![输入框失焦后显示彩色水印标题，旁边预览粗体、斜体和下划线](screenshots/Aster-RichText.jpg)
 
 标题、标签、控件文字、选项、通知、弹窗和悬浮组件支持 Roblox 富文本。用单引号包住 Luau 字符串，标签属性里就能直接写双引号。
 
@@ -158,7 +156,7 @@ local color = '<font color="rgb(255,255,255)">xxxx</font>'
 group:Button({Label = color, Variant = "Primary"})
 group:Paragraph({
     Label = "<b>当前状态</b>",
-    Text = '主题已切换为 <font color="#467B76">晨雾</font>',
+    Text = '主题已切换为 <font color="#2155F5">晨雾</font>',
 })
 local input = group:Input({
     Label = "标题", Default = color, MaxLength = 12, Style = "Stacked",

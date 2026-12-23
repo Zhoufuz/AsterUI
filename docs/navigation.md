@@ -1,4 +1,10 @@
+---
+description: 用分组、置顶和搜索管理大量页面，让每位玩家都能调整自己的标签栏。
+---
+
 # 标签与查找
+
+![可调整导航位置、选中样式、图标大小和角标](screenshots/Aster-Navigation.jpg)
 
 ## 添加标签
 
@@ -14,7 +20,7 @@ win:SelectTab(12)
 -- 调用 win:ShowTabs() 可以打开标签总览
 ```
 
-![12 个标签的总览](screenshots/Aster-Tabs.png)
+![12 个标签的总览](screenshots/Aster-Tabs.jpg)
 
 ## 标签页分组
 
@@ -59,7 +65,20 @@ theme:Select()
 - 置顶区跨组共用。取消置顶会回到所属组。要换到屏幕外的组，可以选「移至分组」。
 - 右键或长按选择「编辑名称、图标和颜色」。可用内置图标或填入当前体验有权限使用的图片 ID。HEX 接受六位色值，清空色值后跟随主题色。
 
+{% tabs %}
+{% tab title="置顶" %}
+![跨分组置顶的模型预览页](screenshots/Aster-Tabs-Pinned.jpg)
+{% endtab %}
+{% tab title="图标侧栏" %}
 ![折叠后的图标侧栏](screenshots/Aster-Tabs-Icons.jpg)
+{% endtab %}
+{% tab title="标签编辑器" %}
+![设置显示名、角标、图标和强调色](screenshots/Aster-Tabs-Editor.jpg)
+{% endtab %}
+{% tab title="手机" %}
+![长按页签后可以换组、移动或取消置顶](screenshots/Aster-Tabs-MobileMenu.jpg)
+{% endtab %}
+{% endtabs %}
 
 ### 设置位置和样式
 
@@ -125,4 +144,4 @@ if hits[1] then win:Reveal(hits[1]) end
 - `win:OpenSearch("初始文字")` 打开查找弹窗，已有其他模态弹窗时不打开。`win:Find(query)` 返回包含 Page、Group、Frame、Label 和 Icon 的结果列表。对标签和页脚操作，Group 为空。
 - 搜索范围包括标签组名、页面名称、页内分组标题、控件标签、Flag 和 Keywords，不检索文本框中的草稿或值。输入「界面 外观 阴影」可跨组找到上例中的开关。用 `Keywords` 传单个字符串或数组。控件、页脚动作或分组可设置 `Searchable=false`。已隐藏的控件会从结果中移除。
 
-![搜索颜色时，结果包含标签、分组和控件名](screenshots/Aster-Find.png)
+![搜索「背景」后按页面和分组定位到匹配控件](screenshots/Aster-Find.jpg)

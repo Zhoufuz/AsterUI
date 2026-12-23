@@ -1,3 +1,7 @@
+---
+description: 通过独立相机展示模型，并让玩家旋转、缩放和切换预览对象。
+---
+
 # 3D 模型预览
 
 `group:ViewportFrame()` 在分组里创建一个带独立相机的 3D 预览区。用鼠标或手指拖动可以转动视角，加减按钮每次调整 25 个百分点，取景框按钮恢复初始角度和缩放。
@@ -15,7 +19,7 @@ local group = tab:Group("模型预览", "cube")
 
 local part = Instance.new("Part")
 part.Size = Vector3.new(4, 2, 3)
-part.Color = Color3.fromHex("467B76")
+part.Color = Color3.fromHex("2155F5")
 
 local preview = group:ViewportFrame({
     Label = "样品",

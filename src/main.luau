@@ -1,4 +1,4 @@
--- Aster UI · v1.9.0 · Client ModuleScript
+-- Aster UI · v1.10.0 · Client ModuleScript
 -- In Roblox Studio, require ReplicatedStorage.AsterUI from a LocalScript.
 local TweenService = game:GetService("TweenService")
 local Players = game:GetService("Players")
@@ -5921,89 +5921,131 @@ function Window:QuickButton(opts)
 	return widget
 end
 
--- A single optional frame counter per visible watermark.
+-- Fixed metric slots keep a dragged watermark still while the counters change.
 function Window:Watermark(opts)
 	opts=opts or {}
 	checkLayoutFlag(self,opts.LayoutFlag,self.watermark)
+	local limit=opts.MaxWidth
+	assert(limit==nil or (finite(limit) and limit>=80),"MaxWidth must be at least 80")
 	if self.watermark then self.watermark:Destroy() end
 	local widget=hudCard(self,"Watermark",opts,function(_,_,size) return u(1,-size.X-12,0,12) end)
 	self.watermark=widget
+	widget.keepRight=true
 	bindLayout(widget,opts.LayoutFlag,"水印位置")
 	local bar=widget.Frame
-	local _,paint=mark(bar,px(22,20),20)
-	local title=text(bar,"Brand",opts.Title or self.brand.Text,px(39,0),px(74,40),17,widget.ink,bold)
+	local compact=opts.Compact==true
+	local tile=box(bar,"Emblem",px(6,6),px(32,32),self.accent,10)
+	new("UIGradient",tile,{Color=ColorSequence.new(white,hex("B8CEFF")),Rotation=65})
+	local _,paint=mark(tile,pct(.5,.5),21)
+	local title=text(bar,"Brand",opts.Title or self.brand.Text,px(46,0),px(74,44),18,widget.ink,bold)
 	widget.caption=title
-	local fields={}
-	local function field(name,id,value,width,priority)
-		local cell=box(bar,name,px(0,0),px(width,40))
-		box(cell,"Separator",px(0,11),px(1,18),widget.muted).BackgroundTransparency=.76
-		local _,tint=icon(cell,id,px(19,20),16,widget.muted)
-		local label=text(cell,"Value",value,px(32,0),u(1,-38,1,0),14,widget.ink,medium)
-		local slot={node=cell,label=label,width=width,priority=priority,tint=tint}
-		table.insert(fields,slot)
+	local player=Players.LocalPlayer
+	local slots={}
+	local function field(name,id,width)
+		local cell=box(bar,name,px(0,0),px(width,32),widget.base,9)
+		local _,tint=icon(cell,id,u(0,15,.5,0),16,widget.muted)
+		local label=text(cell,"Value","",px(29,0),u(1,-31,1,0),15,widget.ink,bold)
+		local slot={node=cell,label=label,width=width,tint=tint,enabled=opts[name]~=false}
+		slots[name]=slot
 		return slot
 	end
-	local player=Players.LocalPlayer
-	if opts.User~=false then
-		local user=type(opts.User)=="string" and opts.User or (player and player.DisplayName or "Player")
-		field("User","person",user,math.clamp(42+#plain(user)*7,76,145),3)
+	local user=field("User","person",0)
+	local fps=field("FPS","pulse",90)
+	local ping=field("Ping","ping",87)
+	local clock=field("Time","clock",79)
+	local divider=box(bar,"Divider",px(0,12),px(1,20),widget.muted)
+	divider.BackgroundTransparency=.72
+	local function setUser(v)
+		local name=type(v)=="string" and v or (player and player.DisplayName or "Player")
+		user.label.Text=name
+		user.width=math.clamp(captionWidth(name,15)+44,64,168)
 	end
-	local fps=opts.FPS~=false and field("FPS","pulse","– fps",88,1)
-	local ping=opts.Ping~=false and field("Ping","ping","– ms",85,2)
-	local clock=opts.Time~=false and field("Time","clock",os.date("%H:%M"),78,4)
+	setUser(opts.User)
 	local function measure()
-		local width=math.clamp(50+game:GetService("TextService"):GetTextSize(plain(title.Text),17,bold,Vector2.new(4096,40)).X,82,175)
-		local max=math.max(48,self.safe.AbsoluteSize.X-24)
-		width=math.min(width,max)
-		title.Size=px(math.max(0,width-43),40)
-		local total=width
-		for _,s in ipairs(fields) do
-			s.node.Visible=true
-			total+=s.width
+		local small=compact or self.safe.AbsoluteSize.X<460
+		local h=small and 36 or 44
+		local inset=small and 4 or 6
+		local size=h-inset*2
+		local max=math.max(1,math.min(limit or math.huge,self.safe.AbsoluteSize.X-24))
+		local left=inset+size+8
+		local start=math.min(max,left+math.min(162,captionWidth(title.Text,18))+12)
+		local width=start
+		for _,s in ipairs({fps,ping,user,clock}) do
+			local span=s.width-(small and 6 or 0)
+			s.node.Visible=s.enabled and width+span<=max
+			if s.node.Visible then width+=span end
 		end
-		for priority=4,1,-1 do
-			if total<=max then break end
-			for _,s in ipairs(fields) do
-				if s.priority==priority then
-					total-=s.width
-					s.node.Visible=false
-				end
-			end
+		tile.Visible=max>=left
+		tile.Size=px(size,size)
+		tile.Position=px(inset,inset)
+		tile.BackgroundColor3=self.accent
+		paint(readable(self.accent))
+		title.Position=px(left,0)
+		title.Size=px(math.max(0,start-left-8),h)
+		divider.Visible=user.node.Visible
+		divider.Position=px(start,h/2-10)
+		local x=start
+		for _,s in ipairs({user,fps,ping,clock}) do
+			if not s.node.Visible then continue end
+			local span=s.width-(small and 6 or 0)
+			local metric=s==fps or s==ping
+			s.node.Position=px(x,inset)
+			s.node.Size=px(span-inset,size)
+			s.node.BackgroundTransparency=metric and 0 or 1
+			s.node.BackgroundColor3=widget.base:Lerp(self.accent,widget.dark and .12 or .06)
+			s.label.Position=px(small and 25 or 29,0)
+			s.label.Size=u(1,small and -26 or -30,1,0)
+			s.tint(metric and widget:_color() or widget.muted)
+			x+=span
 		end
-		local color=widget:_color()
-		paint(color)
-		for _,s in ipairs(fields) do
-			if s.node.Visible then
-				s.node.Position=px(width,0)
-				width+=s.width
-			end
-			s.tint(color)
-		end
-		bar.Size=px(width,40)
+		bar.Size=px(width,h)
 	end
 	local function sample()
-		if ping and ping.node.Visible and player then
+		if ping.node.Visible and player then
 			local ok,seconds=pcall(player.GetNetworkPing,player)
 			ping.label.Text=ok and seconds>=0 and string.format("%d ms",math.round(seconds*1000)) or "– ms"
 		end
-		if clock then clock.label.Text=os.date("%H:%M") end
+		if clock.node.Visible then clock.label.Text=os.date("%H:%M") end
 	end
 	widget.draw=measure
+	fps.label.Text="– FPS"
 	widget.onDisplay=function(visible)
-		if not visible then
+		if not visible or not (fps.node.Visible or ping.node.Visible or clock.node.Visible) then
 			if widget.tick then widget.tick:Disconnect() widget.tick=nil end
-		elseif not widget.tick and (fps or ping or clock) then
-			sample()
-			local elapsed,frames=0,0
-			widget.tick=game:GetService("RunService").PreRender:Connect(function(dt)
-				elapsed+=dt
-				frames+=1
-				if elapsed<.75 then return end
-				if fps then fps.label.Text=string.format("%d fps",math.round(frames/elapsed)) end
-				sample()
-				elapsed,frames=0,0
-			end)
+			return
 		end
+		if widget.tick then return end
+		sample()
+		local elapsed,frames=0,0
+		widget.tick=game:GetService("RunService").PreRender:Connect(function(dt)
+			elapsed+=dt
+			frames+=1
+			if elapsed<.75 then return end
+			if fps.node.Visible then fps.label.Text=string.format("%d FPS",math.round(frames/elapsed)) end
+			sample()
+			elapsed,frames=0,0
+		end)
+	end
+	function widget:SetFields(changes)
+		for key,slot in pairs(slots) do
+			local v=changes[key]
+			if v==nil then continue end
+			slot.enabled=v~=false
+			if key=="User" then setUser(v) end
+		end
+		self.window:_refreshHUD()
+		return self
+	end
+	function widget:SetCompact(v)
+		compact=v==true
+		self.window:_refreshHUD()
+		return self
+	end
+	function widget:SetMaxWidth(width)
+		assert(width==nil or (finite(width) and width>=80),"MaxWidth must be at least 80")
+		limit=width
+		self.window:_refreshHUD()
+		return self
 	end
 	widget:_drag(bar)
 	self:_refreshHUD()
@@ -6543,6 +6585,6 @@ function Window:Hotkeys(opts)
 end
 Window.HotKeys=Window.Hotkeys
 
-UI.Version="1.9.0"
+UI.Version="1.10.0"
 UI.Icon=icon
 return UI

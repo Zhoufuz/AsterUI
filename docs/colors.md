@@ -1,11 +1,15 @@
+---
+description: 通过色板、HEX 或 RGB 选择颜色，区分预览、取消和确认。
+---
+
 # 颜色选择器
 
 以下代码接在[快速接入](guide.md)创建的设置面板后。`Preview` 用于暂时展示色值。只有用户确认后，`Changed` 才会应用主题。
 
 ```luau
 local picker = group:ColorPicker({
-    Label = "主题色", Default = Color3.fromHex("467B76"), Flag = "accent",
-    Presets = {Color3.fromHex("467B76"), Color3.fromHex("547495")},
+    Label = "主题色", Default = Color3.fromHex("2155F5"), Flag = "accent",
+    Presets = {Color3.fromHex("2155F5"), Color3.fromHex("7840E0")},
     Preview = function(color) print("试色", color:ToHex()) end,
     Cancelled = function(original) print("取消", original:ToHex()) end,
     Changed = function(color) win:SetAccent(color) end,
@@ -16,7 +20,11 @@ local picker = group:ColorPicker({
 
 `picker:Open()` 返回调色弹窗。可用 `dialog:GetDraft()` 读取试色，`dialog:TryApply()` 尝试确认。调用 `picker:Close()` 取消，`picker:IsOpen()` 查询状态。只有确认后的颜色会写入控件并进入最近用色。若在 Preview 中自行改变场景，可在 Cancelled 中还原。
 
-![色板、HEX、RGB 和最近用色](screenshots/Aster-ColorPicker.png)
+![色板、HEX、RGB 和最近用色](screenshots/Aster-ColorPicker.jpg)
+
+输入 `#7840E0` 时，RGB 三个通道分别为 120、64、224。确认前可以继续调整各通道。
+
+![紫色预览和三个 RGB 输入框](screenshots/Aster-RGB.jpg)
 
 ## 快速选色
 
@@ -26,7 +34,7 @@ local picker = group:ColorPicker({
 group:Colors({
     Label = "常用色",
     Options = {
-        Color3.fromHex("467B76"), Color3.fromHex("547495"),
+        Color3.fromHex("2155F5"), Color3.fromHex("7840E0"),
         Color3.fromHex("79678B"), Color3.fromHex("9B665C"),
     },
     Changed = function(color) picker:Set(color) end,

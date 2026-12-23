@@ -1,22 +1,31 @@
+---
+description: 在长列表中搜索，选择一项或勾选多项后一起提交。
+---
+
 # 下拉菜单与多选
 
 以下代码接在[快速接入](guide.md)创建的设置面板后。用 `:Get()` 读取值时，`Dropdown` 返回单个选项，`MultiSelect` 返回已选项数组。
 
 ```luau
 local kind = group:Dropdown({
-    Label = "通知类型", Options = {"成功", "提示", "错误"},
+    Label = "通知类型", Options = {"成功", "提示", "提醒", "错误"},
     Icons = {["成功"]="check", ["提示"]="info", ["错误"]="close"},
     Colors = {["成功"]=Color3.fromHex("367A65"), ["错误"]=Color3.fromHex("A85756")},
 })
 local channels = group:MultiSelect({
-    Label = "接收范围", Options = {"队伍", "好友", "公会"},
-    Default = {"队伍"}, SearchPlaceholder = "搜索接收范围",
+    Label = "接收范围", Options = {"队伍", "好友", "公会", "小组", "大厅", "观众"},
+    Default = {"队伍", "好友"}, SearchPlaceholder = "查找接收范围",
     Changed = function(values) print(table.concat(values, "、")) end,
 })
-channels:SetOptions({"队伍", "公会", "全部"})
+-- 更新候选项时可调用下面的方法
+-- channels:SetOptions({"队伍", "公会", "全部"})
 ```
 
 ## 选项与搜索
+
+![四种通知类型，单击一项立即应用](screenshots/Aster-Dropdown.jpg)
+
+![选择主题时输入「山」缩小候选范围](screenshots/Aster-Search.jpg)
 
 - `Options` 是非空字符串数组，名称需唯一。可按名称提供 `Icons` 或 `Colors`。只有颜色时渲染色点。单选点击即提交，多选点击“确定”才提交。“清空”只清除本次勾选。取消、关闭菜单或切页都会丢弃未确认的选择。
 - 单选达到 7 项时自动显示搜索框。多选默认带搜索。用 `Search=true` 强制开启或 `Search=false` 关闭。搜索匹配文字片段，忽略首尾空格及英文字母大小写。
@@ -32,4 +41,4 @@ channels:SetOptions({"队伍", "公会", "全部"})
 
 超过 32 项的下拉列表会复用可见行及附近几行。可用方向键逐项移动，PageUp、PageDown 逐屏移动。搜索、全选和已选项仍按完整数据处理。自定义脚本请调用控件的公共方法，不要依赖某个选项的 GUI 实例一直存在。
 
-![勾选后点确定提交草稿](screenshots/Aster-MultiSelect.png)
+![勾选后点确定提交草稿](screenshots/Aster-MultiSelect.jpg)

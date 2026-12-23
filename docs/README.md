@@ -1,29 +1,31 @@
 ---
-description: 适用于 Roblox 客户端的单文件 Luau 界面库。
+description: 为 Roblox 客户端创建可拖动的设置面板。本文档对应 Aster UI 1.10.0。
 ---
 
 # Aster UI
 
-![Aster UI 的桌面窗口，常用页面置顶，其他标签按组排列](screenshots/Aster-Tabs-Pinned.jpg)
+![标签栏设置，可在窗口中切换导航位置、调整宽度和图标大小](screenshots/Aster-Navigation.jpg)
 
-用一个 Luau 模块创建可拖动的磨砂窗口。宽屏下分组并排显示，窄屏下分组纵向排列，短开关可以两两并排。窗口、按键、通知和配置都在客户端运行。
+[下载 Studio 模块](https://raw.githubusercontent.com/Zhoufuz/AsterUI/main/AsterUI.rbxm) · [快速接入](guide.md) · [组件速查](reference.md) · [界面图集](gallery.md)
 
-## 从这里开始
+## 第一次使用
 
-| 你想做什么 | 阅读 |
+在 Roblox Studio 中把 `AsterUI.rbxm` 放入 `ReplicatedStorage`。打开[快速接入](guide.md)，把导入语句和窗口示例粘贴到同一个 `LocalScript`。点击 **Play**，试着拖动不透明度滑块。
+
+## 按任务查找
+
+| 你想做什么 | 从这里开始 |
 | --- | --- |
-| 创建带开关、滑块和快捷键的窗口 | [快速接入](guide.md) |
-| 预览模型和工具，控制旋转与缩放 | [3D 模型预览](viewport.md) |
-| 选择挂载位置，控制窗口显隐 | [窗口与挂载](window.md) |
-| 设置图标侧栏、置顶和拖动排序 | [自定义导航](navigation.md#自定义导航) |
-| 在多个标签中快速定位控件 | [标签与查找](navigation.md) |
-| 找一个控件的参数和返回值 | [组件速查](reference.md) |
-| 比较桌面和手机布局 | [界面图集](gallery.md) |
+| 让玩家在大量设置里快速找到一项 | [把标签分组、置顶或收成图标](navigation.md) · [搜索控件](navigation.md#定位到控件) |
+| 在手机上放下更多控件 | [按屏幕方向安排分组](compact.md) · [搜索和多选](choices.md) |
+| 给场景加常驻信息 | [水印](watermark.md) · [快捷键面板与浮动按钮](hud.md) |
+| 在面板上旋转和缩放模型 | [ViewportFrame 预览](viewport.md) |
+| 让用户保存自己的布局 | [导出、检查与恢复配置](configuration.md) |
 
-## 常用控件
+## 窗口收起后
 
-![调色盘、多选下拉框和通知队列](screenshots/Aster-Components.png)
+水印可以显示玩家名称、帧率、网络延迟和本地时间。窄屏会先缩小间距，再根据可用宽度隐藏字段。快捷按钮仍然能控制窗口里的开关。
 
-[颜色选择器](colors.md) 可以拖动试色或直接输入 HEX。[多选菜单](choices.md) 把勾选保留在草稿中，确认后才提交。[通知](notifications.md) 从实际显示时开始倒计时。
+![主窗口隐藏后，快捷键面板、水印和窗口阴影按钮仍可用](screenshots/Aster-HUD.jpg)
 
-需要把设置带到下次运行时，给控件添加 `Flag`，再[导出和导入配置](configuration.md)。
+[设置水印](watermark.md) · [绑定显隐键](keybinds.md) · [查看 Luau 源码](https://github.com/Zhoufuz/AsterUI/blob/main/src/main.luau)

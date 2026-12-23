@@ -9,7 +9,7 @@
   <a href="https://raw.githubusercontent.com/Zhoufuz/AsterUI/main/AsterUI.rbxm"><strong>下载模块</strong></a>&ensp;·&ensp;<a href="#快速接入">快速接入</a>&ensp;·&ensp;<a href="https://golt.gitbook.io/aster-ui/">GitBook</a>&ensp;·&ensp;<a href="docs/gallery.md">图集</a>
 </p>
 
-**Aster UI 1.9.0** 用一份脚本适配桌面和手机。宽屏可收起侧栏，手机竖屏时各组控件自动排成一列。
+**Aster UI 1.10.0** 用一份脚本适配桌面和手机。宽屏可收起侧栏，手机竖屏时各组控件自动排成一列。
 
 ## 快速接入
 
@@ -96,7 +96,7 @@ local ui = loadstring(game:HttpGet("https://raw.githubusercontent.com/Zhoufuz/As
 
 **操作**　[按钮与弹窗](docs/buttons.md) · [按键绑定](docs/keybinds.md) · [通知队列](docs/notifications.md)
 
-**展示**　[3D 预览](docs/viewport.md) · [水印与 Hotkeys](docs/hud.md) · [表格](docs/compact.md)
+**展示**　[3D 预览](docs/viewport.md) · [水印](docs/watermark.md) · [Hotkeys](docs/hud.md) · [表格](docs/compact.md)
 
 ---
 
