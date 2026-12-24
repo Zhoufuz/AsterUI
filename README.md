@@ -9,7 +9,7 @@
   <a href="https://raw.githubusercontent.com/Zhoufuz/AsterUI/main/AsterUI.rbxm"><strong>下载模块</strong></a>&ensp;·&ensp;<a href="#快速接入">快速接入</a>&ensp;·&ensp;<a href="https://golt.gitbook.io/aster-ui/">GitBook</a>&ensp;·&ensp;<a href="docs/gallery.md">图集</a>
 </p>
 
-**Aster UI 1.12.0** 用一份脚本适配桌面和手机。给控件加上 [Tooltip](docs/reference.md#控件提示)，鼠标悬停或手机长按就能查看说明。
+**Aster UI 1.12.1** 用一份脚本适配桌面和手机。给控件加上 [Tooltip](docs/reference.md#控件提示)，鼠标悬停或手机长按就能查看说明。
 
 ## 快速接入
 

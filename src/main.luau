@@ -1,4 +1,4 @@
--- Aster UI · v1.12.0 · Client ModuleScript
+-- Aster UI · v1.12.1 · Client ModuleScript
 -- In Roblox Studio, require ReplicatedStorage.AsterUI from a LocalScript.
 local TweenService = game:GetService("TweenService")
 local Players = game:GetService("Players")
@@ -262,7 +262,6 @@ function Window:_bind(fn)
 end
 
 function Window:SetAccent(c)
-	if self.popupOwner then self:_dismissPopup() end
 	self.accent=c
 	for _,fn in ipairs(self.paints) do fn(c) end
 	self:_refreshHUD()
@@ -2814,7 +2813,7 @@ local function action(p,name,title,pos,size,variant,c,cb)
 	b.MouseButton1Down:Connect(function() move(wash,.07,{BackgroundTransparency=.84}) end)
 	b.MouseButton1Up:Connect(function() move(wash,.12,{BackgroundTransparency=.94}) end)
 	b.MouseLeave:Connect(function() move(wash,.14,{BackgroundTransparency=1}) end)
-	onActivate(b,function() if b.Interactable and cb then cb() end end)
+	if cb then onActivate(b,function() if b.Interactable then cb() end end) end
 	return b
 end
 
@@ -4320,7 +4319,7 @@ local function picker(group,opts,multi)
 	local decorated=(opts.Colors or opts.Icons) and not multi
 	local start=decorated and 43 or 13
 	local value=text(open,"Value","",px(start,0),u(1,-start-(multi and 63 or 36),1,0),typeSize.value,ink)
-	local badge,c
+	local badge,c,refreshMenu
 	local chips={}
 	local function glyph(parent,name,at)
 		local col=opts.Colors and opts.Colors[name]
@@ -4435,6 +4434,7 @@ local function picker(group,opts,multi)
 		end
 		if decorated then draw(c:Get()) end
 		highlight(win.popupOwner==c)
+		if refreshMenu then refreshMenu() end
 	end)
 	function c:IsOpen() return win.popupOwner==self end
 	function c:Close()
@@ -4551,15 +4551,59 @@ local function picker(group,opts,multi)
 		if searchable then
 			search=field(menu,"Search",px(10,10),u(1,multi and -102 or -20,0,39),opts.SearchPlaceholder or ("搜索"..opts.Label),"",win,{Icon="search"})
 		end
-		outside.Activated:Connect(function(input)
+		local list=scroll(menu,"Options")
+		local signals={}
+		-- Activated can fire after a swipe, even if the finger returns to its
+		-- starting point. Only accept taps that began on this open popup.
+		local touches={}
+		local function inside(node,p)
+			local a=node.AbsolutePosition
+			local b=a+node.AbsoluteSize
+			return p.X>=a.X and p.Y>=a.Y and p.X<b.X and p.Y<b.Y
+		end
+		table.insert(signals,UserInputService.InputBegan:Connect(function(io)
+			if io.UserInputType~=Enum.UserInputType.Touch then return end
+			touches[io]={start=io.Position,outside=not inside(menu,io.Position),scroll=list.CanvasPosition.Y,
+				editing=search and (search:IsFocused() or UserInputService.OnScreenKeyboardVisible)}
+		end))
+		table.insert(signals,UserInputService.InputChanged:Connect(function(io)
+			local press=touches[io]
+			if press and (io.Position-press.start).Magnitude>10 then touches[io]=nil end
+		end))
+		table.insert(signals,UserInputService.InputEnded:Connect(function(io)
+			if io.UserInputType~=Enum.UserInputType.Touch then return end
+			-- Keep a strong reference through the button's Activated event.
+			if touches[io] then task.defer(function() touches[io]=nil end) end
+			if io==blurInput then task.defer(layout) end
+		end))
+		table.insert(signals,UserInputService.WindowFocusReleased:Connect(function() table.clear(touches) end))
+		local function onTap(target,callback)
+			onActivate(target,function(io)
+				if win.popup~=shield or not target.Interactable then return end
+				local press=touches[io]
+				if io and io.UserInputType==Enum.UserInputType.Touch then
+					touches[io]=nil
+					if not press or io.UserInputState==Enum.UserInputState.Cancel
+						or (io.Position-press.start).Magnitude>10 then return end
+					if target==outside then
+						if not press.outside or inside(menu,io.Position) then return end
+					elseif press.outside or not inside(target,press.start) or not inside(target,io.Position) then
+						return
+					elseif target.Parent==list and math.abs(list.CanvasPosition.Y-press.scroll)>2 then
+						return
+					end
+				end
+				callback(io,press)
+			end)
+		end
+		onTap(outside,function(input,press)
 			-- A tap that ends touch editing must not also discard the selection.
-			if search and ((input and input==blurInput) or UserInputService.OnScreenKeyboardVisible) then
+			if search and ((press and press.editing) or (input and input==blurInput) or UserInputService.OnScreenKeyboardVisible) then
 				if search:IsFocused() then search:ReleaseFocus() end
 				return
 			end
 			c:Close()
 		end)
-		local list=scroll(menu,"Options")
 		list.Position,list.Size=px(7,top),u(1,-14,1,-top-bottom)
 		list.ScrollBarImageTransparency=.55
 		local empty=text(list,"Empty","没有匹配的选项",px(0,0),full,16,subtle,medium,Enum.TextXAlignment.Center)
@@ -4569,7 +4613,7 @@ local function picker(group,opts,multi)
 		local virtual=#opts.Options>32
 		local clear,apply
 		local selected={}
-		local function mark(i)
+		local function mark(i,refresh)
 			local b=entries[i]
 			if not b or not positions[i] then return end
 			local name=opts.Options[i]
@@ -4578,9 +4622,9 @@ local function picker(group,opts,multi)
 			local mutedItem=multi and not chosen and #draft>=limit
 			local state=chosen and 2 or active and 1 or 0
 			local previous=b:GetAttribute("State")
-			if state~=previous then
+			if state~=previous or refresh then
 				b:SetAttribute("State",state)
-				move(b,previous and win.speed or 0,{BackgroundColor3=chosen and win.accent:Lerp(white,.84) or hex("EBF1FF"),
+				move(b,not refresh and previous and win.speed or 0,{BackgroundColor3=chosen and win.accent:Lerp(white,.84) or hex("EBF1FF"),
 					BackgroundTransparency=(chosen or active) and 0 or 1})
 			end
 			b.Title.TextTransparency=mutedItem and .46 or 0
@@ -4637,8 +4681,7 @@ local function picker(group,opts,multi)
 			update()
 		end
 		if multi then
-			selectAll.Activated:Connect(function()
-				if not selectAll.Interactable then return end
+			onTap(selectAll,function()
 				if allVisible then
 					local remove={}
 					for _,i in ipairs(filtered) do remove[opts.Options[i]]=true end
@@ -4654,11 +4697,14 @@ local function picker(group,opts,multi)
 				update()
 			end)
 			box(menu,"Rule",u(0,14,1,-56),u(1,-28,0,1),trackColor)
-			clear=action(menu,"Clear","清空",u(0,10,1,-47),px(65,37),"Ghost",win.accent,function()
+			clear=action(menu,"Clear","清空",u(0,10,1,-47),px(65,37),"Ghost",win.accent)
+			onTap(clear,function()
 				table.clear(draft) update()
 			end)
-			action(menu,"Cancel",opts.CancelText or "取消",u(1,-191,1,-47),px(72,37),"Secondary",win.accent,function() c:Close() end)
-			apply=action(menu,"Apply","",u(1,-111,1,-47),px(101,37),"Primary",win.accent,function()
+			local cancel=action(menu,"Cancel",opts.CancelText or "取消",u(1,-191,1,-47),px(72,37),"Secondary",win.accent)
+			onTap(cancel,function() c:Close() end)
+			apply=action(menu,"Apply","",u(1,-111,1,-47),px(101,37),"Primary",win.accent)
+			onTap(apply,function()
 				c:Close() c:Set(draft)
 			end)
 		end
@@ -4686,7 +4732,7 @@ local function picker(group,opts,multi)
 			b.MouseLeave:Connect(function()
 				if filtered[cursor]==slot.id then selectIndex(0,false) end
 			end)
-			b.Activated:Connect(function()
+			onTap(b,function()
 				if b.Visible and positions[slot.id] then choose(slot.id) end
 			end)
 			return b
@@ -4706,7 +4752,7 @@ local function picker(group,opts,multi)
 		if virtual then
 			pool=listPool(list,step,function() return scale end,makeOption,function(slot,rank)
 				assignOption(slot,filtered[rank])
-			end,searchable and 11 or math.max(6,rows+5))
+			end,11)
 		else
 			for i=1,#opts.Options do
 				local slot={}
@@ -4747,7 +4793,9 @@ local function picker(group,opts,multi)
 			end
 			update()
 		end
-		local signals={}
+		-- Safe-area changes also affect lists without a search box. Reflow
+		-- the existing popup without discarding the draft or its scroll offset.
+		win.popupLayout=layout
 		if search then
 			search:GetPropertyChangedSignal("Text"):Connect(filter)
 			search.FocusLost:Connect(function(_,input)
@@ -4755,10 +4803,6 @@ local function picker(group,opts,multi)
 					blurInput=input
 				end
 			end)
-			table.insert(signals,UserInputService.InputEnded:Connect(function(input)
-				if input==blurInput and input.UserInputType==Enum.UserInputType.Touch then task.defer(layout) end
-			end))
-			win.popupLayout=layout
 			for _,property in ipairs({"OnScreenKeyboardVisible","OnScreenKeyboardPosition","OnScreenKeyboardSize"}) do
 				table.insert(signals,UserInputService:GetPropertyChangedSignal(property):Connect(layout))
 			end
@@ -4783,7 +4827,20 @@ local function picker(group,opts,multi)
 				choose(filtered[cursor] or filtered[1])
 			end
 		end)
+		refreshMenu=function()
+			for i,b in pairs(entries) do
+				b.Cursor.Color=win.accent
+				mark(i,true)
+			end
+			if multi then
+				paintButton(selectAll,"Ghost",win.accent)
+				selectAll.Caption.TextSize=15
+				paintButton(clear,"Ghost",win.accent)
+				paintButton(apply,"Primary",win.accent)
+			end
+		end
 		win.popupCleanup=function()
+			refreshMenu=nil
 			keys:Disconnect()
 			for _,signal in ipairs(signals) do signal:Disconnect() end
 			if search and search:IsFocused() then search:ReleaseFocus() end
@@ -7350,6 +7407,6 @@ function Window:Hotkeys(opts)
 end
 Window.HotKeys=Window.Hotkeys
 
-UI.Version="1.12.0"
+UI.Version="1.12.1"
 UI.Icon=icon
 return UI
