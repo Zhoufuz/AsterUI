@@ -1,4 +1,4 @@
--- Aster UI · v1.12.1 · Client ModuleScript
+-- Aster UI · v1.13.0 · Client ModuleScript
 -- In Roblox Studio, require ReplicatedStorage.AsterUI from a LocalScript.
 local TweenService = game:GetService("TweenService")
 local Players = game:GetService("Players")
@@ -276,7 +276,7 @@ function Window:SetMotion(enabled)
 	if not enabled and self.deck then
 		self:_settlePages()
 		self:_revealCurrent()
-		for _,page in ipairs(self.pages) do
+		for _,page in ipairs(self:_contentPages()) do
 			for _,item in ipairs(page.items) do
 				local group=item.owner
 				if group and group.fold then group:Collapse(group.collapsed,true) end
@@ -1666,6 +1666,7 @@ function Window:Tab(title,group,opts)
 	page.tabId=opts and opts.Id or tostring(page.index)
 	assert(type(page.tabId)=="string" and page.tabId~="" and not self.byTabId[page.tabId],"Duplicate or invalid tab Id")
 	page.body=scroll(self.deck,"Page"..page.index)
+	page.surface=page.body
 	page.body.Visible=false
 	local b=button(self.nav,"Tab"..page.index,px(0,0),px(100,36),white,12)
 	page.nav=b
@@ -2065,6 +2066,197 @@ function Window:_stripTabs(group)
 		x+=size+o.Gap
 	end
 end
+-- Sub-tabs keep separate scroll canvases, but share the parent's navigation slot.
+local Sub={}
+function Sub:__index(key)
+	if key=="Group" or key=="Actions" or key=="Custom" or key=="_arrange" then return Page[key] end
+	return Sub[key]
+end
+
+function Window:_contentPages()
+	local all={}
+	for _,page in ipairs(self.pages) do
+		table.insert(all,page)
+		for _,sub in ipairs(page.subTabs or {}) do table.insert(all,sub) end
+	end
+	return all
+end
+
+function Window:_activePage()
+	return self.current and (self.current.activeSub or self.current)
+end
+
+local function subButton(page,entry,label,symbol)
+	local win=page.window
+	local inset=symbol and 22 or 0
+	local width=math.clamp(captionWidth(label,15)+24+inset,62,208)
+	local b=button(page.subBar,"SubTab"..(entry==page and 0 or entry.index),px(0,0),px(width,32),white,10)
+	entry.subButton=b
+	local title=text(b,"Label",label,px(8+inset,0),u(1,-16-inset,1,0),15,muted,medium,Enum.TextXAlignment.Center)
+	title.TextTruncate=Enum.TextTruncate.AtEnd
+	local tint
+	if symbol then local _,paint=icon(b,symbol,px(18,16),16,muted) tint=paint end
+	local over=false
+	function entry.paintSub(t)
+		local selected=(page.activeSub or page)==entry
+		local color=selected and win.accent:Lerp(ink,.32) or (over and ink or muted)
+		move(b,t,{BackgroundColor3=selected and win.accent:Lerp(white,.81) or white,
+			BackgroundTransparency=selected and 0 or (over and .26 or .72)})
+		move(title,t,{TextColor3=color})
+		if tint then tint(color) end
+	end
+	win:_bind(function() entry.paintSub(0) end)
+	b.MouseEnter:Connect(function() over=true entry.paintSub(win.speed) end)
+	b.MouseLeave:Connect(function() over=false entry.paintSub(win.speed) end)
+	b.Activated:Connect(function() page:SelectSubTab(entry) end)
+end
+
+function Page:_layoutSubs(t)
+	local bar=self.subBar
+	local x=3
+	local current=self.activeSub or self
+	local function place(entry)
+		local b=entry.subButton
+		b.Visible=entry~=self or #self.items>0
+		entry.body.Visible=entry==current
+		if not b.Visible then return end
+		b.Position=px(x,2)
+		x+=b.Size.X.Offset+5
+		entry.paintSub(t)
+	end
+	place(self)
+	for _,sub in ipairs(self.subTabs) do place(sub) end
+	bar.CanvasSize=px(x,0)
+	local b=current.subButton
+	local width=self.width+6
+	local left=b.Position.X.Offset
+	local right=left+b.Size.X.Offset
+	local origin=math.clamp(bar.CanvasPosition.X,right-width+3,math.max(left-3,right-width+3))
+	move(bar,t,{CanvasPosition=Vector2.new(math.clamp(origin,0,math.max(0,x-width)),0)})
+end
+
+function Page:SubTab(title,opts)
+	if type(title)=="table" then opts=title title=opts.Title end
+	opts=opts or {}
+	assert(type(title)=="string" and plain(title):find("%S"),"Expected a sub-tab title")
+	local index=#(self.subTabs or {})+1
+	local id=opts.Id or tostring(index)
+	assert(type(id)=="string" and id~="" and not (self.subIds and self.subIds[id]),"Duplicate or invalid sub-tab Id")
+	if not self.subTabs then
+		self.window:_settlePages()
+		self.subTabs,self.subIds={},{}
+		local host=box(self.window.deck,"SubPages"..self.index,px(0,0),full)
+		host.ClipsDescendants=true
+		host.Visible,host.Interactable=self.body.Visible,self.body.Interactable
+		self.surface=host
+		self.body.Parent=host
+		self.body.Interactable=true
+		self.body.Position,self.body.Size=px(0,42),u(1,0,1,-42)
+		local bar=scroll(host,"SubTabs")
+		bar.Size,bar.ScrollingDirection,bar.ScrollBarThickness=u(1,0,0,38),Enum.ScrollingDirection.X,2
+		self.subBar=bar
+		subButton(self,self,self.options.OverviewTitle or "概览",nil)
+	end
+	local sub=setmetatable({parentPage=self,window=self.window,items={},width=self.width,index=index,
+		title=title,options=opts,tabId=id,body=scroll(self.surface,"Content"..index)},Sub)
+	sub.body.Position,sub.body.Size=px(0,42),u(1,0,1,-42)
+	table.insert(self.subTabs,sub)
+	self.subIds[id]=sub
+	if index==1 and #self.items==0 then self.activeSub=sub end
+	subButton(self,sub,title,opts.Icon)
+	self:_layoutSubs(0)
+	return sub
+end
+
+function Page:GetActiveSubTab() return self.activeSub end
+
+function Page:SelectSubTab(key)
+	if not self.subTabs then return false end
+	local entry
+	if key==self or key==0 then
+		if #self.items==0 then return false end
+		entry=self
+	elseif type(key)=="table" and key.parentPage==self then entry=key
+	elseif type(key)=="number" then entry=self.subTabs[key]
+	elseif type(key)=="string" then entry=self.subIds[key] end
+	if not entry then return false end
+	local win=self.window
+	local old=self.activeSub or self
+	if old~=entry then
+		local t=win.current==self and win.speed or 0
+		if win.current==self then win:_dismiss() end
+		self.activeSub=nil
+		if entry~=self then self.activeSub=entry end
+		self:_layoutSubs(t)
+		local dir=(entry==self or (old~=self and old.index>entry.index)) and -1 or 1
+		move(entry.body,0,{Position=px(12*dir,42)})
+		move(entry.body,t,{Position=px(0,42)})
+	end
+	if win.current~=self then self:Select() end
+	return true
+end
+
+function Sub:Select() return self.parentPage:SelectSubTab(self) end
+
+function Window:_settlePages()
+	self.slide=nil
+	self.departing=nil
+	for _,page in ipairs(self.pages) do
+		local active=page==self.current and not self.mini
+		page.surface.Visible=active
+		page.surface.Interactable=active
+		move(page.surface,0,{Position=px(0,0)})
+	end
+end
+
+function Page:Select()
+	local win=self.window
+	win:_dismiss()
+	local old=win.current
+	local t=win.speed>0 and old and old~=self and not win.mini and win.frame.Visible and win.transitionTime or 0
+	win.current=self
+	self.tabGroup.last=self
+	local group=self.pinned and win.pins or self.tabGroup
+	group.last=self
+	local folded=group.folded
+	group.folded=false
+	if win.sidebar or folded or (old and old.tabGroup~=self.tabGroup) then win:_layoutTabs("select") end
+	if old then old.paint() end
+	self.paint()
+	if old~=self then
+		win:_revealCurrent(t)
+		if t==0 then
+			win:_settlePages()
+		else
+			local from=old
+			-- Interrupt from whichever page is still occupying most of the viewport.
+			if win.departing and self~=win.departing and math.abs(old.surface.Position.X.Scale)>.5 then
+				from=win.departing
+			end
+			local dir=self.index>from.index and 1 or -1
+			local reversing=win.departing==self
+			local start=reversing and self.surface.Position or pct(dir,0)
+			local origin=reversing and from.surface.Position or px(0,0)
+			win:_settlePages()
+			win.departing=from
+			local a,b=from.surface,self.surface
+			a.Visible,a.Interactable,b.Interactable=true,false,false
+			a.Position,b.Position=origin,start
+			move(a,t,{Position=pct(-dir,0)})
+			local slide=move(b,t,{Position=px(0,0)})
+			win.slide=slide
+			if slide then
+				slide.Completed:Once(function(state)
+					if not win.dead and win.slide==slide and state==Enum.PlaybackState.Completed then win:_settlePages() end
+				end)
+			else win:_settlePages() end
+		end
+	else
+		win:_revealCurrent()
+	end
+	if self.onSelect then self.onSelect() end
+end
+
 -- @endstudio
 
 function Window:_layout(animate)
@@ -2156,8 +2348,12 @@ function Window:_layout(animate)
 	self.deck.Size=px(bodyWidth+6,math.max(0,h-head-9-extra))
 	self.deck.Visible=not self.mini
 	for _,page in ipairs(self.pages) do
-		page.body.Visible=page==self.current and not self.mini
+		page.surface.Visible=page==self.current and not self.mini
 		page:_arrange(bodyWidth)
+		if page.subTabs then
+			for _,sub in ipairs(page.subTabs) do sub:_arrange(bodyWidth) end
+			page:_layoutSubs(0)
+		end
 	end
 	if self.lastView~=size then
 		self.lastView=size
@@ -2347,65 +2543,6 @@ end
 
 -- Keep the original ScrollingFrames (and their individual scroll positions).
 -- Only the two pages in flight are visible, even in a long tab strip.
-function Window:_settlePages()
-	self.slide=nil
-	self.departing=nil
-	for _,page in ipairs(self.pages) do
-		local active=page==self.current and not self.mini
-		page.body.Visible=active
-		page.body.Interactable=active
-		move(page.body,0,{Position=px(0,0)})
-	end
-end
-
-function Page:Select()
-	local win=self.window
-	win:_dismiss()
-	local old=win.current
-	local t=win.speed>0 and old and old~=self and not win.mini and win.frame.Visible and win.transitionTime or 0
-	win.current=self
-	self.tabGroup.last=self
-	local group=self.pinned and win.pins or self.tabGroup
-	group.last=self
-	local folded=group.folded
-	group.folded=false
-	if win.sidebar or folded or (old and old.tabGroup~=self.tabGroup) then win:_layoutTabs("select") end
-	if old then old.paint() end
-	self.paint()
-	if old~=self then
-		win:_revealCurrent(t)
-		if t==0 then
-			win:_settlePages()
-		else
-			local from=old
-			-- Interrupt from whichever page is still occupying most of the viewport.
-			if win.departing and self~=win.departing and math.abs(old.body.Position.X.Scale)>.5 then
-				from=win.departing
-			end
-			local dir=self.index>from.index and 1 or -1
-			local reversing=win.departing==self
-			local start=reversing and self.body.Position or pct(dir,0)
-			local origin=reversing and from.body.Position or px(0,0)
-			win:_settlePages()
-			win.departing=from
-			local a,b=from.body,self.body
-			a.Visible,a.Interactable,b.Interactable=true,false,false
-			a.Position,b.Position=origin,start
-			move(a,t,{Position=pct(-dir,0)})
-			local slide=move(b,t,{Position=px(0,0)})
-			win.slide=slide
-			if slide then
-				slide.Completed:Once(function(state)
-					if not win.dead and win.slide==slide and state==Enum.PlaybackState.Completed then win:_settlePages() end
-				end)
-			else win:_settlePages() end
-		end
-	else
-		win:_revealCurrent()
-	end
-	if self.onSelect then self.onSelect() end
-end
-
 -- A group owns its rows for its entire lifetime. Only the card changes columns.
 local function placeGroup(item,x,y,width)
 	local group=item.owner
@@ -2478,6 +2615,7 @@ function Page:Custom(height)
 	local area=box(self.body,"Section"..(#self.items+1),px(0,0),full)
 	local item={frame=area,height=height}
 	table.insert(self.items,item)
+	if self.subTabs and #self.items==1 then self:_layoutSubs(0) end
 	self:_arrange()
 	return area,item
 end
@@ -2539,7 +2677,7 @@ function Group:Collapse(value,instant)
 	if value and self.window.popupOwner and self.window.popupOwner.group==self then
 		self.window:_dismissPopup()
 	end
-	local t=not instant and self.page==self.window.current and self.window.speed*1.35 or 0
+	local t=not instant and self.page==self.window:_activePage() and self.window.speed*1.35 or 0
 	if self.caret then move(self.caret,t,{Rotation=value and -90 or 0}) end
 	if not self.fold then
 		self.fold=new("NumberValue",self.frame,{Name="Expansion",Value=1})
@@ -3161,7 +3299,7 @@ function Group:Keybind(opts)
 		if win.listening and win.listening.button==b then win:CancelListening() end
 	end
 	function c:Listen()
-		if not self.enabled or not row.Visible or not owningPage.body.Visible or not win.frame.Visible or win.mini or win.popup or #win.layers>0 then return end
+		if not self.enabled or not row.Visible or win:_activePage()~=owningPage or not win.frame.Visible or win.mini or win.popup or #win.layers>0 then return end
 		if win.listening and win.listening.button==b then self:Cancel() return end
 		win:CancelListening()
 		local state={button=b,signals={},paint=paint}
@@ -3791,7 +3929,7 @@ function Group:Stepper(opts)
 			local token=ticket
 			if opts.Repeat==false then return end
 			task.delay(.38,function()
-				while ticket==token and c.enabled and row.Parent and row.Visible and b.Interactable and self.page.body.Visible
+				while ticket==token and c.enabled and row.Parent and row.Visible and b.Interactable and win:_activePage()==self.page
 					and win.frame.Visible and not win.popup and #win.layers==0 do
 					repeated=true
 					c:Increment(delta*step)
@@ -3990,10 +4128,11 @@ function Window:Find(query)
 		if label=="" or not row.Parent or row:GetAttribute("Hidden") then return end
 		local groupName=group and group.frame.Heading.Text or ""
 		local title=plain(label):lower()
-		local section=self.grouped and page.tabGroup.title or ""
+		local root=page.parentPage or page
+		local section=self.grouped and root.tabGroup.title or ""
 		local aliases=page.options.Keywords or ""
 		if type(aliases)=="table" then aliases=table.concat(aliases," ") end
-		local haystack=plain(table.concat({title,section,page.title,aliases,groupName,extra or ""}," ")):lower()
+		local haystack=plain(table.concat({title,section,root.title,page.title,aliases,groupName,extra or ""}," ")):lower()
 		for term in q:gmatch("%S+") do
 			if not haystack:find(term,1,true) then return end
 		end
@@ -4004,7 +4143,7 @@ function Window:Find(query)
 		end
 		table.insert(found,{Page=page,Group=group,Frame=row,Label=label,Icon=icon,Rank=rank,Index=#found+1})
 	end
-	for _,page in ipairs(self.pages) do
+	for _,page in ipairs(self:_contentPages()) do
 		add(page,nil,page.body,page.title,self.navigation.Icons and page.options.Icon or "stack",string.format("%02d",page.index))
 		for _,item in ipairs(page.items) do
 			local group=item.owner
@@ -4037,7 +4176,7 @@ function Window:Reveal(result)
 	if not target.Parent or target:GetAttribute("Hidden") then return false end
 	if not self.frame.Visible then self:SetVisible(true) elseif self.mini then self:SetMinimized(false) end
 	if result.Group and result.Group.collapsed then result.Group:Collapse(false,true) end
-	page:Select()
+	if page.subTabs and target~=page.body then page:SelectSubTab(0) else page:Select() end
 	local visits=self.visits
 	local old=table.find(visits,target)
 	if old then table.remove(visits,old) end
@@ -4045,7 +4184,7 @@ function Window:Reveal(result)
 	if #visits>5 then table.remove(visits) end
 	if target==page.body then return true end
 	task.defer(function()
-		if self.dead or self.current~=page or not target.Parent or not target.Visible then return end
+		if self.dead or self:_activePage()~=page or not target.Parent or not target.Visible then return end
 		local body=page.body
 		local y=target.AbsolutePosition.Y-body.AbsolutePosition.Y+body.CanvasPosition.Y
 		local h=body.AbsoluteWindowSize.Y
@@ -4125,9 +4264,11 @@ function Window:OpenSearch(initial)
 		local b,hit=slot.node,items[i]
 		b.Name="Result"..i
 		b.Title.Text=hit.Label
-		local prefix=self.grouped and hit.Page.tabGroup.title.."   /   " or ""
+		local root=hit.Page.parentPage or hit.Page
+		local prefix=self.grouped and root.tabGroup.title.."   /   " or ""
+		if hit.Page.parentPage then prefix..=root.title.."   /   " end
 		if hit.Frame==hit.Page.body then
-			b.Path.Text=prefix..string.format("标签  %02d  /  %02d",hit.Page.index,#self.pages)
+			b.Path.Text=hit.Page.parentPage and (prefix.."子标签") or prefix..string.format("标签  %02d  /  %02d",hit.Page.index,#self.pages)
 		else
 			b.Path.Text=prefix..hit.Page.title.."   /   "..(hit.Group and hit.Group.frame.Heading.Text or "页面操作")
 		end
@@ -4458,7 +4599,7 @@ local function picker(group,opts,multi)
 
 	function c:Open()
 		if self:IsOpen() then return true end
-		if win.dead or not self.enabled or not row.Visible or group.page~=win.current or win.mini or not win.frame.Visible
+		if win.dead or not self.enabled or not row.Visible or group.page~=win:_activePage() or win.mini or not win.frame.Visible
 			or #win.layers>0 then return false end
 		win:_dismiss()
 		local draft=self:Get()
@@ -4896,7 +5037,7 @@ function Group:ColorPicker(opts)
 	end
 	function c:Open()
 		if self:IsOpen() then return layer end
-		if win.dead or not self.enabled or not row.Visible or win.current~=owner
+		if win.dead or not self.enabled or not row.Visible or win:_activePage()~=owner
 			or win.mini or not win.frame.Visible or #win.layers>0 then return end
 		local original=self:Get()
 		local picked=original
@@ -5145,7 +5286,7 @@ function Group:Toggle(opts)
 		dragging=false
 		light()
 		task.defer(function() ignore=false end)
-		if not c.enabled or not r.Visible or not self.page.body.Visible then paint(c:Get(),true) return end
+		if not c.enabled or not r.Visible or self.window:_activePage()~=self.page then paint(c:Get(),true) return end
 		if math.abs(at.X-start)<4 then c:Toggle() else c:Set(ratio(at)>=.5) end
 	end)
 	onActivate(hit,function() if not ignore and c.enabled then c:Toggle() end end)
@@ -5219,7 +5360,7 @@ function Group:Input(opts)
 	function c:SetPlaceholder(s) input.PlaceholderText=s return self end
 	function c:SetError(msg) status(msg) return self end
 	function c:Focus()
-		if not win.dead and self.enabled and row.Visible and win.current==page and win.frame.Visible and not win.mini
+		if not win.dead and self.enabled and row.Visible and win:_activePage()==page and win.frame.Visible and not win.mini
 			and not win.popup and #win.layers==0 then view.focus() end
 		return self
 	end
@@ -5310,7 +5451,7 @@ local function active(c)
 	local group=c.group
 	local win=group.window
 	return c.enabled and c.visible and not group.collapsed and not win.dead and not win.mini
-		and win.frame.Visible and group.page==win.current and not win.slide and not win.popup and #win.layers==0
+		and win.frame.Visible and group.page==win:_activePage() and not win.slide and not win.popup and #win.layers==0
 end
 
 -- @studio ViewportFrame Group,finite,attach,box,px,u,white,bold,ink,new,stroke,line,full,rgb,corner,text,subtle,medium,active,move,button,icon,pct,muted,feedback,onActivate
@@ -7407,6 +7548,6 @@ function Window:Hotkeys(opts)
 end
 Window.HotKeys=Window.Hotkeys
 
-UI.Version="1.12.1"
+UI.Version="1.13.0"
 UI.Icon=icon
 return UI

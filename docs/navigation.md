@@ -22,6 +22,27 @@ win:SelectTab(12)
 
 ![12 个标签的总览](screenshots/Aster-Tabs.jpg)
 
+## 子标签
+
+一个页面里有多组设置时，用 `SubTab` 在内容区顶部添加一行子标签。列表过长时可横向滑动。每个子页单独保留滚动位置，切换主标签再回来仍停在上次选中的子页。
+
+```luau
+local video = win:Tab("画面", {Id = "video", Icon = "window"})
+local basic = video:SubTab("基础", {Id = "basic", Icon = "sliders"})
+local effects = video:SubTab({Title = "特效", Id = "effects", Icon = "palette"})
+
+basic:Group("显示"):Toggle({Label = "全屏", Default = false})
+effects:Group("光照"):Toggle({Label = "动态阴影", Default = true})
+
+video:SelectSubTab("effects") -- 按 Id 定位
+basic:Select() -- 同时切到所属主标签
+```
+
+- 子页支持 `Group`、`Custom`、`Actions`，只嵌套一层。相同主标签内的子页 Id 必须唯一，省略时使用序号字符串。
+- 主标签没有控件时默认选中第一个子页。直接加在主标签上的内容显示在“概览”，可在创建主标签时用 `OverviewTitle` 改名。
+- `SelectSubTab(1)` 选中第一个子页，`SelectSubTab(0)` 返回概览。找不到目标时返回 `false`。
+- `GetActiveSubTab()` 返回当前子页对象，概览或没有子页时返回 `nil`。搜索支持同时输入主标签名、子标签名和控件名。
+
 ## 标签页分组
 
 用 `win:TabGroup()` 把相关页面放在一起。横向标签栏显示置顶页和当前组的页面，点组名打开总览。侧栏按组显示所有页面，点组名可折叠或展开。总览里点页面可以直接跳转，点分组标题回到该组上次浏览的页面。第一次进入时打开组内第一页。
