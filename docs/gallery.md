@@ -53,7 +53,7 @@ description: 在桌面和手机上比较同一组件的布局与交互状态。
 ![按组列出 20 个标签](screenshots/Aster-TabGroups.jpg)
 {% endtab %}
 {% tab title="搜索" %}
-![输入背景后显示匹配的页面和控件](screenshots/Aster-Find.jpg)
+![在控件范围搜索背景并查看所属页面和分组](screenshots/Aster-Find.jpg)
 {% endtab %}
 {% endtabs %}
 
@@ -95,7 +95,7 @@ description: 在桌面和手机上比较同一组件的布局与交互状态。
 
 {% tabs %}
 {% tab title="按键" %}
-![绑定 F2 和 F3](screenshots/Aster-Keys.jpg)
+![窗口显隐、补光与参考线的按键绑定](screenshots/Aster-Keys.jpg)
 {% endtab %}
 {% tab title="按钮" %}
 ![主次按钮和加载状态](screenshots/Aster-Buttons.jpg)
@@ -129,11 +129,11 @@ description: 在桌面和手机上比较同一组件的布局与交互状态。
 
 ## 调色与数值
 
-[颜色选择器](colors.md)支持 HEX 和 RGB。[数值控件](numeric.md)适合设定范围、进度和数量。
+[颜色选择器](colors.md)支持 HEX、RGB 和 HSV。[数值控件](numeric.md)适合设定范围、进度和数量。
 
 {% tabs %}
 {% tab title="色板" %}
-![默认蓝色与常用色](screenshots/Aster-ColorPicker.jpg)
+![原色与试色对照、HSV 通道和常用色](screenshots/Aster-ColorPicker.jpg)
 {% endtab %}
 {% tab title="RGB" %}
 ![手动设置红绿蓝通道](screenshots/Aster-RGB.jpg)

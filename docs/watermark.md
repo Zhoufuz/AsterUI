@@ -26,7 +26,7 @@ group:Button({
 })
 ```
 
-默认显示玩家名称、帧率、延迟和本地时间。用 `User = "Studio"` 固定显示名称，或传 `User = false` 隐藏名称。每个窗口只有一个水印。再次调用 `win:Watermark()` 会替换旧实例。旧名称 `win:Watermarker()` 仍然有效。
+默认按可用宽度和优先级显示玩家名称、帧率、延迟和本地时间。用 `User = "Studio"` 固定显示名称，或传 `User = false` 隐藏名称。每个窗口只有一个水印。再次调用 `win:Watermark()` 会替换旧实例。旧名称 `win:Watermarker()` 仍然有效。
 
 ## 自定义内容与顺序
 
@@ -96,7 +96,7 @@ group:Toggle({
 | `Accent`、`Background`、`ChipColor`、`BorderColor` | 设置强调色、底板、字段底色和描边。颜色传 `Color3`，传 `false` 恢复默认 |
 | `TextColor`、`MutedColor` | 标题和正文字色、辅助图标及分隔线颜色 |
 | `Opacity`、`Radius`、`Gap` | 底板不透明度 0 到 1，圆角 0 到 36，字段间距 0 到 20 |
-| `Height`、`MaxWidth` | 高度 30 到 72，宽度上限 80 到 4096。调用 `mark:SetMaxWidth(nil)` 取消上限 |
+| `Height`、`MaxWidth` | 高度 30 到 72，宽度上限 80 到 4096。调用 `mark:SetMaxWidth(nil)` 恢复默认宽度策略 |
 | `TitleSize`、`TextSize`、`IconSize`、`TitleWidth` | 标题字号 12 到 28，正文字号 11 到 22，图标尺寸 10 到 26，标题宽度上限 32 到 420 |
 
 ```luau
@@ -108,7 +108,7 @@ mark:SetCompact(true):SetMaxWidth(320)
 
 ## 手机与位置
 
-可用宽度不足 460 时自动使用紧凑间距。常规高度为 44，紧凑高度为 36，显式设置 `Height` 时优先使用指定高度。空间恢复后，因宽度不足隐藏的字段会自动回来。
+默认紧凑高度 32，宽度上限为 264，小屏上限为 192。设 `Compact = false` 恢复常规高度 44 和可用宽度，显式设置 `Height` 时优先使用指定高度。空间恢复后，因宽度不足隐藏的字段会自动回来。
 
 ![竖屏下保留名称、帧率和延迟](screenshots/Aster-HUD-Phone.jpg)
 

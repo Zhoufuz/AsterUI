@@ -20,6 +20,7 @@ description: 从窗口到控件，按用途查找创建方法、返回值和更�
 | 接口 | 主要参数与返回值 |
 | --- | --- |
 | [`win:Tab(title, options?)`](navigation.md#自定义导航) | 返回页面。可传 `Id`、`Icon`、`Badge`、`Pinned` 和 `Accent` 等选项。第二个参数也可传组名或标签组。 |
+| [`page:SubTab(title, options?)`](navigation.md#三级标签) | 在主标签或二级标签上创建下一层。用 `SelectSubTab(id)` 切换，`GetActiveSubTab()` 读取当前选中的直接子页。 |
 | `page:Select()`、`win:SelectTab(n)`、`win:ShowTabs()` | 切换到指定页、按创建序号切页、打开总览。 |
 | `win:SetNavigation(opts)`、`win:SetSidebarCollapsed(bool)`、`win:IsSidebarCollapsed()` | 更新导航设置、设置或读取折叠偏好。 |
 | `page:SetPinned(bool)`、`page:IsPinned()`、`page:MoveTo(n)`、`page:Edit()` | 设置或读取置顶状态、调整顺序、打开编辑器。 |
@@ -40,7 +41,7 @@ description: 从窗口到控件，按用途查找创建方法、返回值和更�
 | [`Rating`、`HoldButton`](compact.md) | 五星评分和长按确认。提前松开、移出或切页会取消长按。 |
 | [`Banner`、`Table`](compact.md) | 可关闭的行内提示和支持排序、分页的表格。 |
 | [`Button`、`Submenu`](buttons.md) | 配置 Activated、Secondary 或 Items。支持子菜单和加载状态。 |
-| [`Keybind`](keybinds.md) | WindowToggle 用于显隐窗口，Target 用于切换布尔控件。 |
+| [`Keybind`](keybinds.md) | 支持[屏幕快捷键](keybinds.md#屏幕快捷键)、键位搜索、按下切换、按住生效和单次触发。 |
 | `Toggle`、`Checkbox` | 布尔值。Toggle 支持内联 Keybind 与 Settings。 |
 | `Slider`、`Stepper` | 数值，支持 Min、Max、Step。均可精确输入。Slider 支持 Unit 和 Ticks，Stepper 支持长按。 |
 | `RangeSlider` | 区间数组，支持 MinGap 和两个可编辑的端点。 |
@@ -48,7 +49,7 @@ description: 从窗口到控件，按用途查找创建方法、返回值和更�
 | [`Dropdown`、`Radio`、`Segmented`](choices.md) | Options 为非空字符串数组，返回选中项。Dropdown 传 Search=true 启用搜索。 |
 | [`MultiSelect`](choices.md) | 默认值、返回值都是数组。带搜索，点击确定才提交。单选下拉和多选均支持 SetOptions。 |
 | [`Input`](input.md) | 字符串，失焦提交。支持单行、多行、计数、清空、草稿与校验。 |
-| [`Colors`、`ColorPicker`](colors.md) | 返回 Color3。前者提供一组色板，后者支持 HSV 拖动、RGB、HEX、试色与最近用色。 |
+| [`Colors`、`ColorPicker`](colors.md) | 返回 Color3。前者提供一组色板，后者支持 HSV 拖动、RGB 和 HSV 数值输入、HEX、试色与最近用色。 |
 | `Summary` | 带图标色块的摘要行。指定 Label、Text、Color、Icon，后续用 `:Set(title, description, color)` 更新。 |
 | `Value`、`Paragraph`、`Divider` | Value 返回 TextLabel，直接更新 Text。Paragraph 用 Set 更新正文。Divider 直接传分隔文字。 |
 

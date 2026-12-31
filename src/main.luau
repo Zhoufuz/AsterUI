@@ -1,4 +1,4 @@
--- Aster UI · v1.14.0 · Client ModuleScript
+-- Aster UI · v1.17.0 · Client ModuleScript
 -- In Roblox Studio, require ReplicatedStorage.AsterUI from a LocalScript.
 local TweenService = game:GetService("TweenService")
 local Players = game:GetService("Players")
@@ -142,64 +142,81 @@ local function hover(b,alpha)
 	b.MouseLeave:Connect(function() move(b,.12,{BackgroundTransparency=base}) end)
 end
 
--- Small line icons in local 24 by 24 coordinates. No image IDs or HTTP calls.
-local paths = {
-	panel={{3,4,21,4,21,20,3,20,3,4},{9,4,9,20},{16,9,13,12,16,15}},
-	pin={{8,4,16,4,15,10,19,14,5,14,9,10,8,4},{12,14,12,21}},
-	grip={{8,6,1.3},{16,6,1.3},{8,12,1.3},{16,12,1.3},{8,18,1.3},{16,18,1.3}},
+-- 24-unit grid. Three values describe a circle, five a rounded rectangle.
+local paths={
+	panel={{2.5,4,19,16,3},{9,4,9,20},{14,9,18,9},{14,13,16,13}},
+	pin={{8,3,16,3},{9,3,9,9,5,13,5,14,19,14,19,13,15,9,15,3},{12,14,12,21}},
+	grip={{8,5,1.3},{16,5,1.3},{8,12,1.3},{16,12,1.3},{8,19,1.3},{16,19,1.3}},
 	compass={{12,12,9.5},{16,8,13.5,13.5,8,16,10.5,10.5,16,8}},
-	bell={{4,17,6,14,6,10,7,6,10,4,14,4,17,6,18,10,18,14,20,17,4,17},{10,20,12,21,14,20}},
-	grid={{3,3,10,3,10,10,3,10,3,3},{14,3,21,3,21,10,14,10,14,3},{3,14,10,14,10,21,3,21,3,14},{14,14,21,14,21,21,14,21,14,14}},
-	eye={{2,12,5,8,9,6,15,6,19,8,22,12,19,16,15,18,9,18,5,16,2,12},{12,12,3}},
-	list={{4,5,1},{4,12,1},{4,19,1},{9,5,21,5},{9,12,21,12},{9,19,21,19}},
-	spark={{12,2,15,9,22,12,15,15,12,22,9,15,2,12,9,9,12,2}},
-	chart={{3,3,3,21,21,21},{7,15,12,9,16,12,21,4}},
-	sound={{3,9,7,9,12,5,12,19,7,15,3,15,3,9},{16,9,17,12,16,15},{19,6,21,10,21,14,19,18}},
+	bell={{4,17,6,14,6,9,6.8,6,9,4,12,3.4,15,4,17.2,6,18,9,18,14,20,17,4,17},{10,20,12,21,14,20}},
+	grid={{3,3,7,7,2},{14,3,7,7,2},{3,14,7,7,2},{14,14,7,7,2}},
+	eye={{2,12,4,9,7,6.5,10,5.5,14,5.5,17,6.5,20,9,22,12,20,15,17,17.5,14,18.5,10,18.5,7,17.5,4,15,2,12},{12,12,3}},
+	list={{4,5,1.25},{4,12,1.25},{4,19,1.25},{9,5,21,5},{9,12,21,12},{9,19,18,19}},
+	spark={{10,3,11.7,8.2,13.5,10.3,18.8,12,13.5,13.7,11.7,15.8,10,21,8.3,15.8,6.5,13.7,1.5,12,6.5,10.3,8.3,8.2,10,3},{19,2,19,7},{16.5,4.5,21.5,4.5}},
+	chart={{3,3,3,20,21,20},{7,15,12,10,15,13,21,6}},
+	sound={{11,4.5,6,9,3.5,9,2.5,10,2.5,14,3.5,15,6,15,11,19.5,11,4.5},
+		{15.2,8.7,16.1,10.2,16.4,12,16.1,13.8,15.2,15.3},
+		{18.5,5.5,20,7.5,20.9,9.7,21.2,12,20.9,14.3,20,16.5,18.5,18.5}},
 	cube={{12,2,21,7,21,17,12,22,3,17,3,7,12,2},{3,7,12,12,21,7},{12,12,12,22}},
-	person={{12,7.5,4},{4,21,4,19,6,16,9,15,15,15,18,16,20,19,20,21}},
-	clock={{12,12,9},{12,6,12,12,16,14}},
-	ping={{4,19,4,16},{9,19,9,12},{14,19,14,8},{19,19,19,4}},
-	pulse={{2,13,7,13,10,5,14,19,17,11,22,11}},
-	star={{12,2,15,8.5,22,9.5,17,14.5,18.2,21.5,12,18.1,5.8,21.5,7,14.5,2,9.5,9,8.5,12,2}},
-	table={{3,4,21,4,21,20,3,20,3,4},{3,10,21,10},{3,15,21,15},{10,10,10,20}},
-	edit={{4,16,16,4,20,8,8,20,3,21,4,16},{13,7,17,11}},
-	palette={{12,12,9},{7,10,1},{11,7,1},{16,8,1},{18,13,1},{8,16,1.8}},
-	search={{10,10,6.5},{15,15,21,21}},
+	person={{12,7,4},{4,21,4.5,18,6,16,9,15,15,15,18,16,19.5,18,20,21}},
+	clock={{12,12,9.5},{12,6.5,12,12,16,14}},
+	ping={{4,19,4,17},{9,19,9,13},{14,19,14,9},{19,19,19,5}},
+	pulse={{2,12,7,12,10,4,14,20,17,12,22,12}},
+	star={{12,2.5,15,8.5,21.5,9.5,16.8,14.2,18,21,12,17.7,6,21,7.2,14.2,2.5,9.5,9,8.5,12,2.5}},
+	table={{3,4,18,16,3},{3,10,21,10},{3,15,21,15},{10,10,10,20}},
+	edit={{4,15.5,16.5,3,18.5,3,21,5.5,21,7.5,8.5,20,3,21,4,15.5},{14,6,18,10}},
+	palette={{12,2.5,16,3.2,19,5.5,21,9,21.5,12,20,14,17,14.5,14.5,14.5,13,16,14,19,13,21,10,21.5,6,19.5,3.5,16,2.5,12,3.5,8,6,5,9,3.2,12,2.5},{7,12,1.35},{10,7.5,1.35},{15.5,8.5,1.35}},
+	search={{10.5,10.5,7.25},{16,16,21,21}},
 	type={{4,8,4,5,20,5,20,8},{12,5,12,20},{9,20,15,20}},
 	paragraph={{4,5,20,5},{4,10,15,10},{4,15,20,15},{4,20,11,20}},
-	top={{3,4,21,4},{6,11,12,5,18,11},{12,6,12,20}},
-	bottom={{3,20,21,20},{6,13,12,19,18,13},{12,18,12,4}},
+	top={{3,4,21,4},{6,13,12,7,18,13},{12,7,12,21}},
+	bottom={{3,20,21,20},{6,11,12,17,18,11},{12,3,12,17}},
 	plus={{4,12,20,12},{12,4,12,20}},
-	key={{3,5,21,5,21,19,3,19,3,5},{6,9,8,9},{11,9,13,9},{16,9,18,9},{7,14,17,14}},
+	key={{2,5,20,14,3},{6,10,1.2},{10,10,1.2},{14,10,1.2},{18,10,1.2},{8,14.5,16,14.5}},
 	left={{15,5,8,12,15,19}}, right={{9,5,16,12,9,19}},
-	info={{12,10,12,18},{12,5,1}},
-	alert={{12,5,12,13},{12,18,1}},
-	message={{3,4,21,4,21,17,10,17,5,21,5,17,3,17,3,4},{7,9,17,9},{7,13,14,13}},
+	info={{12,12,9.4},{12,11,12,16.5},{12,7.5,1.2}},
+	alert={{11,3,13,3,22,18,21,20,3,20,2,18,11,3},{12,9,12,13},{12,16.5,1}},
+	message={{6,4,18,4,21,6,21,15,19,17,10,17,5,21,5,17,3,15,3,6,6,4},{7,9,17,9},{7,13,13,13}},
 	minus={{4,12,20,12}},
-	window={{3,4,21,4,21,20,3,20,3,4},{3,9,21,9},{8,9,8,20}},
+	window={{2.5,4,19,16,3.5},{6.5,8.5,1.15},{10.5,8.5,1.15},{14.5,8.5,1.15}},
 	controls={{4,4,10,20,13,14,20,12,4,4},{14,14,20,20}},
 	focus={{3,8,3,3,8,3},{16,3,21,3,21,8},{21,16,21,21,16,21},{8,21,3,21,3,16},{12,12,3}},
-
 	stack={{2,8,12,3,22,8,12,13,2,8},{2,12,12,17,22,12},{2,16,12,21,22,16}},
-
-	sliders={{3,6,6,6},{10,6,21,6},{8,6,2.2},{3,17,14,17},{18,17,21,17},{16,17,2.2}},
-
-	reset={{9,3,3,9,9,15},{3,9,15,9,19,11,21,15,21,19}},
-	down={{5,9,12,16,19,9}},
-	bookmark={{5,21,5,4,6,3,18,3,19,4,19,21,12,16,5,21}},
-	check={{4,12,9.5,17,20,6}},
-	close={{5,5,19,19},{5,19,19,5}},
-
-	dots={{5,12,1},{12,12,1},{19,12,1}},
-
+	sliders={{3,6,6,6},{10,6,21,6},{8,6,2.5},{3,17,14,17},{18,17,21,17},{16,17,2.5}},
+	reset={{3,4,3,10,9,10},{3,10,5,6,8,4,12,3,16,4,19,6.5,21,10,21,14,19,17.5,16,20,12,21,8,20,5,18}},
+	down={{5,9,12,16,19,9}},up={{5,15,12,8,19,15}},
+	bookmark={{5,21,5,5,6.5,3,17.5,3,19,5,19,21,12,16,5,21}},
+	check={{4,12,9.5,17,20,6}},close={{5.5,5.5,18.5,18.5},{5.5,18.5,18.5,5.5}},
+	dots={{5,12,1.45},{12,12,1.45},{19,12,1.45}},
+	home={{3,10,12,3,21,10,21,20,14.5,20,14.5,13,9.5,13,9.5,20,3,20,3,10}},
+	settings={{12,12,7},{12,12,2.6}},
+	save={{3,5,5,3,16,3,21,8,21,19,19,21,5,21,3,19,3,5},{8,3,8,9,15,9,15,3},{8,21,8,14,16,14,16,21}},
+	trash={{3,6,21,6},{9,6,9,3,15,3,15,6},{5,6,6,20,18,20,19,6},{10,10,10,16},{14,10,14,16}},
+	lock={{4,10,16,11,3},{7,10,7,7,8,4,12,3,16,4,17,7,17,10},{12,14,12,17}},
+	shield={{12,2,20,5,20,11,19,15,16,19,12,22,8,19,5,15,4,11,4,5,12,2},{8,11,11,14,16,9}},
+	heart={{12,21,3,12,2,8,4,5,8,4,12,7,16,4,20,5,22,8,21,12,12,21}},
+	camera={{2.5,7,19,13.5,3},{5,3.5,10,3.5},{11.5,13.75,3.65},{18,10.5,1.1}},
+	phone={{5.5,2,13,20,3},{10,18.5,14,18.5}},
+	bolt={{14,2,4,14,11,14,10,22,20,10,13,10,14,2}},
+	sun={{12,12,4.6}},
+	drop={{12,2,6,10,5,14,6,18,9,20.5,12,21,15,20.5,18,18,19,14,18,10,12,2}},
+	moon={{11,3,7,4,4,7,3,11,4,16,7,19,11,21,15,21,19,19,21,15,16,16,12,14,9.5,10,9.5,6,11,3}},
 }
+for i=0,7 do
+	local a=i*math.pi/4
+	local x,y=math.cos(a),math.sin(a)
+	for _,id in ipairs({"settings","sun"}) do
+		local from=id=="sun" and 8 or 7
+		table.insert(paths[id],{12+x*from,12+y*from,12+x*10,12+y*10})
+	end
+end
+paths.keyboard,paths.user,paths.layers,paths.droplet=paths.key,paths.person,paths.stack,paths.drop
 local function segment(p,x,y,x2,y2,weight,c)
-	local d = Vector2.new(x2-x,y2-y)
-	local s = box(p,"Line",px((x+x2)/2,(y+y2)/2),px(d.Magnitude+weight*.92,math.max(2,weight)),c,1)
-	s.AnchorPoint,s.Rotation = center,math.deg(math.atan2(d.Y,d.X))
+	local d=Vector2.new(x2-x,y2-y)
+	local s=box(p,"Line",pct((x+x2)/(2*p.Size.X.Offset),(y+y2)/(2*p.Size.Y.Offset)),pct((d.Magnitude+weight*.85)/p.Size.X.Offset,weight/p.Size.Y.Offset),c,math.ceil(weight))
+	s.AnchorPoint,s.Rotation=center,math.deg(math.atan2(d.Y,d.X))
 	return s
 end
-
 local function icon(p,id,pos,sz,c)
 	local image=(type(id)=="number" or (type(id)=="string" and id:match("^%d+$"))) and "rbxassetid://"..tostring(id) or id
 	if type(image)=="string" and image:match("^rbxassetid://%d+$") then
@@ -212,13 +229,19 @@ local function icon(p,id,pos,sz,c)
 	local k = sz/24
 	local parts = {}
 	for _,path in ipairs(paths[id] or paths.dots) do
-		if #path==3 then
-			local ring = box(root,"Ring",px(k*path[1],k*path[2]),px(k*path[3]*2,k*path[3]*2),nil,50)
+		local weight=math.max(1.55,1.95*k)
+		if #path==5 then
+			local rect=box(root,"Outline",px(k*path[1],k*path[2]),px(k*path[3],k*path[4]),nil,k*path[5])
+			table.insert(parts,stroke(rect,c,0,weight))
+		elseif #path==3 then
+			local solid=path[3]<=1.5
+			local diameter=math.max(2,k*path[3]*2)
+			local ring=box(root,"Ring",px(k*path[1],k*path[2]),px(diameter,diameter),solid and c or nil,50)
 			ring.AnchorPoint=center
-			table.insert(parts,stroke(ring,c,0,1.75*k))
+			table.insert(parts,solid and ring or stroke(ring,c,0,weight))
 		else
 			for i=3,#path,2 do
-				table.insert(parts,segment(root,path[i-2]*k,path[i-1]*k,path[i]*k,path[i+1]*k,2.1*k,c))
+				table.insert(parts,segment(root,path[i-2]*k,path[i-1]*k,path[i]*k,path[i+1]*k,weight,c))
 			end
 		end
 	end
@@ -2280,40 +2303,60 @@ end
 
 function Window:_contentPages()
 	local all={}
-	for _,page in ipairs(self.pages) do
+	local function collect(page)
 		table.insert(all,page)
-		for _,sub in ipairs(page.subTabs or {}) do table.insert(all,sub) end
+		if page.subTabs then
+			for _,sub in ipairs(page.subTabs) do collect(sub) end
+		end
 	end
+	for _,page in ipairs(self.pages) do collect(page) end
 	return all
 end
 
 function Window:_activePage()
-	return self.current and (self.current.activeSub or self.current)
+	local page=self.current
+	while page and page.activeSub do page=page.activeSub end
+	return page
 end
 
+-- Each parent owns a separate overview button. A nested parent's own button
+-- and badge still belong to the strip one level above.
 local function subButton(page,entry,label,symbol)
+	local slot=entry==page and page.overview or entry
+	local nested=page.parentPage~=nil
 	local win=page.window
 	local inset=symbol and 22 or 0
 	local width=math.clamp(captionWidth(label,15)+24+inset,62,208)
 	local b=button(page.subBar,"SubTab"..(entry==page and 0 or entry.index),px(0,0),px(width,32),white,10)
-	entry.subButton=b
-	entry.subWidth=width
+	slot.subButton=b
+	slot.subWidth=width
+	local indicator
+	if nested then
+		indicator=box(b,"Underline",u(0,9,1,-3),u(1,-18,0,2),win.accent,2)
+	end
 	local title=text(b,"Label",label,px(8+inset,0),u(1,-16-inset,1,0),15,muted,medium,Enum.TextXAlignment.Center)
 	title.TextTruncate=Enum.TextTruncate.AtEnd
 	local tint
 	if symbol then local _,paint=icon(b,symbol,px(18,16),16,muted) tint=paint end
 	local over=false
-	function entry.paintSub(t)
+	function slot.paintSub(t)
 		local selected=(page.activeSub or page)==entry
 		local color=selected and win.accent:Lerp(ink,.32) or (over and ink or muted)
-		move(b,t,{BackgroundColor3=selected and win.accent:Lerp(white,.81) or white,
-			BackgroundTransparency=selected and 0 or (over and .26 or .72)})
+		if indicator then
+			move(indicator,t,{BackgroundColor3=win.accent,BackgroundTransparency=selected and 0 or 1,
+				Size=selected and u(1,-18,0,2) or px(0,2)})
+			move(b,t,{BackgroundTransparency=over and .45 or 1})
+			title.Font=selected and bold or medium
+		else
+			move(b,t,{BackgroundColor3=selected and win.accent:Lerp(white,.81) or white,
+				BackgroundTransparency=selected and 0 or (over and .26 or .72)})
+		end
 		move(title,t,{TextColor3=color})
 		if tint then tint(color) end
 	end
-	win:_bind(function() entry.paintSub(0) end)
-	b.MouseEnter:Connect(function() over=true entry.paintSub(win.speed) end)
-	b.MouseLeave:Connect(function() over=false entry.paintSub(win.speed) end)
+	win:_bind(function() slot.paintSub(0) end)
+	b.MouseEnter:Connect(function() over=true slot.paintSub(win.speed) end)
+	b.MouseLeave:Connect(function() over=false slot.paintSub(win.speed) end)
 	b.Activated:Connect(function() page:SelectSubTab(entry) end)
 end
 
@@ -2322,8 +2365,9 @@ function Page:_layoutSubs(t)
 	local x=3
 	local current=self.activeSub or self
 	local function place(entry)
-		local b=entry.subButton
-		if entry.subBadge then
+		local slot=entry==self and self.overview or entry
+		local b=slot.subButton
+		if entry~=self and entry.subBadge then
 			local badge=entry.subBadge
 			local gap=badge.width>0 and self.window.navigation.Badges and badge.width+badge.gap or 0
 			badge.node.Visible=gap>0
@@ -2332,16 +2376,17 @@ function Page:_layoutSubs(t)
 			badge.node.Position=px(entry.subWidth+badge.gap-8,16)
 		end
 		b.Visible=entry~=self or #self.items>0
-		entry.body.Visible=entry==current
+		local surface=entry==self and entry.body or entry.surface
+		surface.Visible=entry==current
 		if not b.Visible then return end
 		b.Position=px(x,2)
 		x+=b.Size.X.Offset+5
-		entry.paintSub(t)
+		slot.paintSub(t)
 	end
 	place(self)
 	for _,sub in ipairs(self.subTabs) do place(sub) end
 	bar.CanvasSize=px(x,0)
-	local b=current.subButton
+	local b=(current==self and self.overview or current).subButton
 	local scale=self.window.scale.Scale
 	local width=(self.width+6)*scale
 	x*=scale
@@ -2351,7 +2396,15 @@ function Page:_layoutSubs(t)
 	move(bar,t,{CanvasPosition=Vector2.new(math.clamp(origin,0,math.max(0,x-width)),0)})
 end
 
+function Page:_layoutTree(width)
+	self:_arrange(width)
+	if not self.subTabs then return end
+	for _,sub in ipairs(self.subTabs) do sub:_layoutTree(width) end
+	self:_layoutSubs(0)
+end
+
 function Page:SubTab(title,opts)
+	assert(not (self.parentPage and self.parentPage.parentPage),"Only three tab levels are supported")
 	if type(title)=="table" then opts=title title=opts.Title end
 	opts=opts or {}
 	assert(type(title)=="string" and plain(title):find("%S"),"Expected a sub-tab title")
@@ -2361,21 +2414,27 @@ function Page:SubTab(title,opts)
 	if not self.subTabs then
 		self.window:_settlePages()
 		self.subTabs,self.subIds={},{}
-		local host=box(self.window.deck,"SubPages"..self.index,px(0,0),full)
+		local parent=self.parentPage
+		self.overview=parent and {} or nil
+		self.subOffset=parent and 36 or 42
+		local host=box(self.body.Parent,"SubPages"..self.index,px(0,parent and parent.subOffset or 0),self.body.Size)
 		host.ClipsDescendants=true
 		host.Visible,host.Interactable=self.body.Visible,self.body.Interactable
 		self.surface=host
+		if parent then self.body.Name="Overview" end
 		self.body.Parent=host
 		self.body.Interactable=true
-		self.body.Position,self.body.Size=px(0,42),u(1,0,1,-42)
+		move(self.body,0,{Position=px(0,self.subOffset)})
+		self.body.Size=u(1,0,1,-self.subOffset)
 		local bar=scroll(host,"SubTabs")
-		bar.Size,bar.ScrollingDirection,bar.ScrollBarThickness=u(1,0,0,38),Enum.ScrollingDirection.X,2
+		bar.Size,bar.ScrollingDirection,bar.ScrollBarThickness=u(1,0,0,parent and 36 or 38),Enum.ScrollingDirection.X,2
 		self.subBar=bar
 		subButton(self,self,self.options.OverviewTitle or "概览",nil)
 	end
 	local sub=setmetatable({parentPage=self,window=self.window,items={},width=self.width,index=index,
 		title=title,options=opts,tabId=id,body=scroll(self.surface,"Content"..index)},Sub)
-	sub.body.Position,sub.body.Size=px(0,42),u(1,0,1,-42)
+	sub.surface=sub.body
+	sub.body.Position,sub.body.Size=px(0,self.subOffset),u(1,0,1,-self.subOffset)
 	table.insert(self.subTabs,sub)
 	self.subIds[id]=sub
 	if index==1 and #self.items==0 then self.activeSub=sub end
@@ -2399,18 +2458,29 @@ function Page:SelectSubTab(key)
 	local win=self.window
 	local old=self.activeSub or self
 	if old~=entry then
-		local t=win.current==self and win.speed or 0
-		if win.current==self then win:_dismiss() end
+		local parent=self.parentPage
+		local active=win.current==(parent or self) and (not parent or parent.activeSub==self)
+		local t=active and win.speed or 0
+		if active then win:_dismiss() end
 		self.activeSub=nil
 		if entry~=self then self.activeSub=entry end
 		self:_layoutSubs(t)
 		local dir=(entry==self or (old~=self and old.index>entry.index)) and -1 or 1
-		move(entry.body,0,{Position=px(12*dir,42)})
-		move(entry.body,t,{Position=px(0,42)})
+		local surface=entry==self and self.body or entry.surface
+		move(surface,0,{Position=px(12*dir,self.subOffset)})
+		move(surface,t,{Position=px(0,self.subOffset)})
 	end
-	if win.current~=self then self:Select() end
+	if self.parentPage then
+		self.parentPage:SelectSubTab(self)
+	elseif win.current~=self then self:Select() end
 	return true
 end
+
+Sub.SubTab=Page.SubTab
+Sub.GetActiveSubTab=Page.GetActiveSubTab
+Sub.SelectSubTab=Page.SelectSubTab
+Sub._layoutSubs=Page._layoutSubs
+Sub._layoutTree=Page._layoutTree
 
 function Sub:GetBadge()
 	if self.subBadge then
@@ -2583,11 +2653,7 @@ function Window:_layout(animate)
 	self.deck.Visible=not self.mini
 	for _,page in ipairs(self.pages) do
 		page.surface.Visible=page==self.current and not self.mini
-		page:_arrange(bodyWidth)
-		if page.subTabs then
-			for _,sub in ipairs(page.subTabs) do sub:_arrange(bodyWidth) end
-			page:_layoutSubs(0)
-		end
+		page:_layoutTree(bodyWidth)
 	end
 	if self.lastView~=size then
 		self.lastView=size
@@ -2641,6 +2707,7 @@ function UI.new(config)
 		accent=config.Accent or defaultAccent,queue={},noticeDefaults={Duration=config.Duration or 3,
 			MaxVisible=config.MaxNotifications or 3,Position=config.BottomNotice and "BottomRight" or "TopRight"}},Window)
 	self:SetNotifications(config.Notifications or {})
+	self.shortcutDefaults=table.clone(config.ShortcutDefaults or {})
 	self.badgeDefaults=table.clone(config.BadgeDefaults or {})
 	self:SetTooltips(if config.Tooltips==nil then true else config.Tooltips)
 	self.gui=new("ScreenGui",nil,{Name=config.Name or "AsterUI",ResetOnSpawn=false,DisplayOrder=order,
@@ -2653,20 +2720,27 @@ function UI.new(config)
 	self.headerHeight=self.compact and 46 or 60
 	self.rowHeight=self.compact and 48 or 62
 	self.mini=false
-	self.bindings,self.floats={},{}
+	self.bindings,self.floats,self.keyOwners,self.heldKeys={},{},{},{}
 	self:SetMotion(config.Motion~=false)
 	local container=mountScreens(self.gui,self.backGui,config.Parent)
 	self.keys=new("InputContext",self.gui,{Name="AsterKeys",Enabled=true,Priority=1150,Sink=false})
 	local released=game:GetService("UserInputService").InputEnded:Connect(function(io)
 		if io.KeyCode.Name==self.capturedKey then self.capturedKey=nil end
 	end)
-	local blurred=game:GetService("UserInputService").WindowFocusReleased:Connect(function() self.capturedKey=nil end)
+	local function releaseHeld() self.capturedKey=nil self:_releaseHolds() end
+	local blurred=game:GetService("UserInputService").WindowFocusReleased:Connect(releaseHeld)
+	local focused=game:GetService("UserInputService").TextBoxFocused:Connect(releaseHeld)
+	local menu=game:GetService("GuiService").MenuOpened:Connect(releaseHeld)
 	self.gui.Destroying:Connect(function()
 		self:CancelListening()
 		released:Disconnect()
 		blurred:Disconnect()
+		focused:Disconnect()
+		menu:Disconnect()
+		self:_releaseHolds()
 		self.dead=true
 		for _,widget in ipairs(self.floats) do
+			if widget.cleanup then widget.cleanup() end
 			if widget.tick then widget.tick:Disconnect() widget.tick=nil end
 			widget.dead=true
 		end
@@ -3210,6 +3284,7 @@ local function attach(group,row,opts,customBadge)
 	veil.ZIndex,veil.BackgroundTransparency,veil.Visible=7,.5,false
 	function c:SetEnabled(value)
 		self.enabled=value==true
+		if not self.enabled and self.heldBy then self.heldBy:Release() end
 		if not self.enabled and self._deactivate then self:_deactivate() end
 		veil.Visible=not self.enabled
 		if self.shortcut or self.hasShortcut then group.window:_queueHUD() end
@@ -3480,6 +3555,7 @@ local function applyValues(win,changes,silent)
 	local valid,why=checkKeys(win,changes)
 	if not valid then return false,why end
 	win:CancelListening()
+	win:_releaseHolds()
 	for _,pair in ipairs(changes) do
 		local c=pair[1]
 		if c.shortcut then
@@ -3600,50 +3676,217 @@ function Window:ResetConfig(silent)
 	return applyValues(self,values,silent)
 end
 
--- Capture is transient. Only InputActions handle assigned shortcuts.
+local keyNames={
+	LeftControl="LCtrl",RightControl="RCtrl",LeftShift="LShift",RightShift="RShift",
+	LeftAlt="LAlt",RightAlt="RAlt",CapsLock="Caps",PageDown="PgDn",PageUp="PgUp",
+	Return="Enter",Insert="Ins",Space="Space",Backquote="`",Semicolon=";",Quote="'",
+	Comma=",",Period=".",Slash="/",BackSlash="\\",Minus="-",Equals="=",LeftBracket="[",RightBracket="]",
+	Zero="0",One="1",Two="2",Three="3",Four="4",Five="5",Six="6",Seven="7",Eight="8",Nine="9",
+	KeypadPeriod="Num.",KeypadDivide="Num/",KeypadMultiply="Num*",KeypadMinus="Num-",
+	KeypadPlus="Num+",KeypadEnter="NumEnt",KeypadEquals="Num=",Print="PrtSc",
+	ScrollLock="ScrLk",NumLock="Num",LeftMeta="LMeta",RightMeta="RMeta",
+}
+local function keyName(key)
+	local num=key:match("^Keypad(%a+)$")
+	if num and keyNames[num] then return "Num"..keyNames[num] end
+	return keyNames[key] or key
+end
+
+-- @studio Keybinds Window,Group,control,field,UserInputService,new,box,px,pct,u,full,center,button,text,icon,stroke,corner,hover,move,onActivate,scroll,readable,ink,white,muted,subtle,line,glass,medium,bold,regular,danger,plain,captionWidth,keyName
+-- A capture listens for one key. Assigned shortcuts still use non-sinking InputActions.
 local allowedKeys={}
+local ordered={}
 for _,k in ipairs(Enum.KeyCode:GetEnumItems()) do
 	local n=k.Name
 	if k.Value>0 and k.Value<1000 and n~="Escape" and n~="Backspace" and n~="Delete"
 		and n~="Left" and n~="Right" and n~="Unknown" and not n:match("^World") then
 		allowedKeys[n]=k
+		table.insert(ordered,n)
 	end
 end
+local function priority(name)
+	if #name==1 and name:match("%u") then return 1 end
+	if name:match("^F%d+$") then return 2 end
+	if keyName(name):match("^%d$") then return 3 end
+	if name:match("^Keypad") then return 5 end
+	return 4
+end
+table.sort(ordered,function(a,b)
+	local x,y=priority(a),priority(b)
+	if x~=y then return x<y end
+	if x==4 then return a<b end
+	return allowedKeys[a].Value<allowedKeys[b].Value
+end)
 
 function Window:CancelListening()
 	local capture=self.listening
 	if not capture then return end
 	self.listening=nil
 	for _,signal in ipairs(capture.signals) do signal:Disconnect() end
+	if capture.timeout then task.cancel(capture.timeout) end
 	if capture.button.Parent then capture.paint() end
+end
+
+function Window:_releaseHolds()
+	for bind in pairs(table.clone(self.heldKeys)) do bind:Release() end
 end
 
 function Window:Toggle()
 	self:SetVisible(not self.frame.Visible or self.mini==true)
 end
 
-function Group:Keybind(opts)
-	local row=self:_row(opts)
-	local win=self.window
-	local owningPage=self.page
-	local b=action(row,"Bind","None",u(1,-19,.5,0),u(.44,0,0,37),"Secondary",win.accent)
-	b.AnchorPoint=Vector2.new(1,.5)
-	local input=new("InputAction",win.keys,{Name="Shortcut",Type=Enum.InputActionType.Bool,Enabled=false})
-	local binding=new("InputBinding",input,{Name="Key"})
-	local c
+local function conflict(win,name)
+	local owner=win.keyOwners[win.usedKeys[name]]
+	return owner and plain(owner.Frame.Label.Text) or "其他操作"
+end
+
+local function picker(c,win,changeMode)
+	local layer=win:_sheet("选择按键","key",470,450)
+	local body=layer.body
+	body.CanvasSize=px(0,0)
+	body.ScrollingEnabled=false
+	local search=field(body,"Query",px(4,4),u(1,-164,0,38),"搜索键位","",win,{Icon="search"})
+	local reset=button(body,"Reset",u(1,-152,0,4),px(78,38),white,10)
+	text(reset,"Title","恢复默认",px(0,0),full,14,muted,bold,Enum.TextXAlignment.Center)
+	hover(reset,.38)
+	local clear=button(body,"Clear",u(1,-66,0,4),px(62,38),danger:Lerp(white,.91),10)
+	text(clear,"Title","清除",px(0,0),full,15,danger,bold,Enum.TextXAlignment.Center)
+	hover(clear,.38)
+	local status=text(body,"Status","",px(7,45),u(1,changeMode and -110 or -14,0,33),14,subtle,medium)
+	if changeMode then
+		local swap=button(body,"Mode",u(1,-98,0,47),px(94,28),win.accent:Lerp(white,.89),9)
+		local caption=text(swap,"Label","",px(0,0),full,14,win.accent:Lerp(ink,.22),bold,Enum.TextXAlignment.Center)
+		local function refreshMode()
+			caption.Text=c.mode=="Hold" and "按住生效" or "按下切换"
+		end
+		onActivate(swap,function()
+			if layer.closed then return end
+			c:SetMode(c.mode=="Hold" and "Toggle" or "Hold")
+			refreshMode()
+		end)
+		refreshMode()
+	end
+	local list=scroll(body,"Keyboard")
+	list.Position,list.Size=px(3,80),u(1,-6,1,-80)
+	list.ScrollBarThickness=2
+	local cells={}
+	local function choose(name)
+		if layer.closed or win.layers[#win.layers]~=layer or not c.enabled then return end
+		local ok=c:Set(name)
+		if ok then layer:Close("select") return end
+		status.TextColor3=danger
+		status.Text=keyName(name).." 已分配给「"..conflict(win,name).."」"
+	end
+	onActivate(reset,function() choose(c.default) end)
+	onActivate(clear,function() choose("None") end)
+	local function refresh()
+		if layer.closed then return end
+		local q=search.Text:lower():match("^%s*(.-)%s*$")
+		local area=layer.panel.Size.X.Offset-45
+		local columns=math.clamp(math.floor(area/59),3,7)
+		local pitch=area/columns
+		local n=0
+		for _,name in ipairs(ordered) do
+			local short=keyName(name)
+			if not (name.." "..short):lower():find(q,1,true) then continue end
+			n+=1
+			local slot=cells[n]
+			if not slot then
+				local b=button(list,"Key"..n,px(0,0),px(50,36),white,9)
+				local label=text(b,"Label","",px(3,0),u(1,-6,1,0),14,ink,bold,Enum.TextXAlignment.Center)
+				label.TextScaled=true
+				new("UITextSizeConstraint",label,{MinTextSize=9,MaxTextSize=15})
+				local dot=box(b,"Occupied",u(1,-9,0,4),px(5,5),danger,4)
+				slot={button=b,label=label,dot=dot}
+				cells[n]=slot
+				onActivate(b,function() choose(slot.name) end)
+				hover(b,.28)
+			end
+			local selected=name==c:Get()
+			local used=not selected and win.usedKeys[name]~=nil
+			local b=slot.button
+			slot.name,slot.label.Text,slot.dot.Visible=name,short,used
+			b.Position=px((n-1)%columns*pitch,math.floor((n-1)/columns)*44)
+			b.Size,b.Visible=px(pitch-6,38),true
+			b.BackgroundColor3=selected and win.accent or white
+			slot.label.TextColor3=selected and readable(win.accent) or (used and subtle or ink)
+		end
+		for i=n+1,#cells do cells[i].button.Visible=false end
+		list.CanvasSize=px(0,math.ceil(n/columns)*44)
+		list.CanvasPosition=Vector2.zero
+		status.TextColor3=subtle
+		status.Text=n==0 and "没有匹配的键位" or ("当前  "..keyName(c:Get()).."     /     红点表示已占用")
+	end
+	search:GetPropertyChangedSignal("Text"):Connect(refresh)
+	layer.panel:GetPropertyChangedSignal("Size"):Connect(refresh)
+	refresh()
+	return layer
+end
+
+local modeLabel={Hold="按住生效",Toggle="按下切换",Press="单次触发"}
+function Group:Keybind(options)
+	local opts=table.clone(options)
+	local win,owningPage=self.window,self.page
+	local target=opts.Target
+	local mode=opts.Mode or ((target or opts.WindowToggle) and "Toggle" or "Press")
+	assert(modeLabel[mode],"Expected Hold, Toggle or Press")
+	assert(not target or (target.group and target.group.window==win and type(target:Get())=="boolean"),"Expected a boolean target in this window")
+	assert(mode~="Hold" or not opts.WindowToggle,"Hold cannot toggle a window")
+	assert(mode~="Toggle" or target or opts.WindowToggle,"Toggle requires Target or WindowToggle")
+	assert(mode~="Press" or not (target or opts.WindowToggle),"Press is for standalone actions")
+	local timeout=math.clamp(opts.ListenTimeout or 10,0,120)
+	local shortcut=table.clone(win.shortcutDefaults)
+	if type(opts.TouchShortcut)=="table" then
+		for k,v in pairs(opts.TouchShortcut) do shortcut[k]=v end
+	end
+	local function mobile()
+		return opts.TouchShortcut~=false and (shortcut.Desktop or UserInputService.PreferredInput==Enum.PreferredInput.Touch)
+	end
 	local function normalize(name)
 		if name=="None" then return name end
 		assert(allowedKeys[name],"Unsupported key "..tostring(name))
 		return name
 	end
+	if typeof(opts.Default)=="EnumItem" then
+		assert(opts.Default.EnumType==Enum.KeyCode,"Expected Enum.KeyCode")
+		opts.Default=opts.Default.Name
+	end
+	opts.Default=normalize(opts.Default or "None")
+	assert(not win.usedKeys[opts.Default],"Key already bound: "..opts.Default)
+	local row,label=self:_row(opts,win.compact and 58 or 66)
+	local right=opts.Picker==false and 112 or 149
+	label.Position,label.Size=px(18,5),u(1,-right-18,0,25)
+	local hint=text(row,"Hint","",px(19,29),u(1,-right-18,0,22),13,subtle,medium)
+	local b=button(row,"Bind",u(1,-right,.5,-17),px(92,34),white,10)
+	local rim=stroke(b,line,.15,1)
+	local caption=text(b,"Caption","",px(4,0),u(1,-8,1,0),15,ink,bold,Enum.TextXAlignment.Center)
+	caption.TextScaled=true
+	new("UITextSizeConstraint",caption,{MinTextSize=10,MaxTextSize=15})
+	local timer=box(b,"Countdown",u(0,8,1,-3),px(0,2),white,1)
+	local input=new("InputAction",win.keys,{Name="Shortcut",Type=Enum.InputActionType.Bool,Enabled=false})
+	local binding=new("InputBinding",input,{Name="Key"})
+	local c
+	local over=false
 	local function paint(name)
-		local active=win.listening and win.listening.button==b
+		local capture=win.listening
+		local listening=capture and capture.button==b
 		local value=name or c:Get()
-		local empty=not active and value=="None"
-		paintButton(b,active and "Primary" or "Secondary",win.accent)
-		b.Caption.Text=active and "请按键…" or value
-		b.Caption.Font=empty and medium or bold
-		if empty then b.Caption.TextColor3=subtle end
+		local empty=value=="None"
+		local accent=opts.Color or win.accent
+		local warning=listening and capture.problem
+		local color=warning and danger or accent
+		local down=c and (c.down or c.flash)
+		local pinned=c and c.touchButton~=nil
+		local filled=listening or down or pinned
+		local t=win.speed*.8
+		move(b,t,{BackgroundColor3=filled and color or (over and accent:Lerp(white,.91) or glass)})
+		move(rim,t,{Color=filled and color or (over and accent or line),Transparency=filled and .75 or .21})
+		caption.Text=listening and "请按键…" or pinned and "移除快捷键" or (mobile() and empty and "添加快捷键") or keyName(value)
+		caption.TextColor3=filled and readable(color) or (empty and subtle or ink)
+		hint.Text=warning or (listening and "再点取消 · 删除键清除" or (opts.Hint or (mobile() and (pinned and "长按快捷键移动" or "点键帽添加快捷键")) or modeLabel[mode]))
+		hint.TextColor3=warning and danger or (listening and accent or subtle)
+		timer.Visible=listening==true and timeout>0 and win.speed>0
+		timer.BackgroundColor3=readable(color)
 	end
 	local function assign(name)
 		if name~="None" and win.usedKeys[name] and win.usedKeys[name]~=input then error("Key already bound: "..name) end
@@ -3656,10 +3899,12 @@ function Group:Keybind(opts)
 		end
 		paint(name)
 	end
-	opts.Default=opts.Default or "None"
-	if typeof(opts.Default)=="EnumItem" then opts.Default=opts.Default.Name end
 	c=control(self,row,opts,assign,normalize)
-	c.shortcut=input
+	c.shortcut,c.mode=input,mode
+	win.keyOwners[input]=c
+	win:_bind(function() paint() end)
+	b.MouseEnter:Connect(function() over=true paint() end)
+	b.MouseLeave:Connect(function() over=false paint() end)
 	c.target,c.windowToggle=opts.Target,opts.WindowToggle==true
 	c.showInHotkeys=opts.ShowInHotkeys
 	function c:SetHotkeyLabel(value)
@@ -3685,7 +3930,12 @@ function Group:Keybind(opts)
 	c:SetHotkeyLabel(opts.HotkeyLabel)
 	c:SetHotkeyValue(opts.HotkeyValue)
 	if c.target then c.target.hasShortcut=true end
-	if opts.ShowInHotkeys~=false then table.insert(win.bindings,c) end
+	table.insert(win.bindings,c)
+	function c:SetShowInHotkeys(show)
+		self.showInHotkeys=show
+		win:_queueHUD()
+		return self
+	end
 	win:_queueHUD()
 	local set=c.Set
 	function c:Set(value,silent)
@@ -3697,21 +3947,41 @@ function Group:Keybind(opts)
 		if win.listening and win.listening.button==b then win:CancelListening() end
 		if value~="None" and not allowedKeys[value] then return false,"不支持此键" end
 		if value~="None" and win.usedKeys[value] and win.usedKeys[value]~=input then return false,"按键已占用" end
+		self:Release()
 		return set(self,value,silent)
 	end
-	function c:Clear() self:Set("None") end
+	function c:Clear() return self:Set("None") end
+	function c:IsListening() return win.listening~=nil and win.listening.button==b end
 	function c:Cancel()
-		if win.listening and win.listening.button==b then win:CancelListening() end
+		if self:IsListening() then win:CancelListening() end
+		return self
+	end
+	local function available()
+		return not win.dead and c.enabled and c.visible and row.Visible and win:_activePage()==owningPage
+			and win.frame.Visible and not win.mini and not win.popup and #win.layers==0
+	end
+	function c:OpenPicker()
+		if not available() then return end
+		local layer=picker(self,win,target~=nil and not self.windowToggle and opts.AllowModeChange~=false)
+		self.picker=layer
+		layer.onClose=function() self.picker=nil end
+		return layer
 	end
 	function c:Listen()
-		if not self.enabled or not row.Visible or win:_activePage()~=owningPage or not win.frame.Visible or win.mini or win.popup or #win.layers>0 then return end
-		if win.listening and win.listening.button==b then self:Cancel() return end
+		if self:IsListening() then self:Cancel() return false end
+		if not available() then return false end
 		win:CancelListening()
+		win:_releaseHolds()
 		local state={button=b,signals={},paint=paint}
 		win.listening=state
 		paint()
 		local function cancel()
 			if win.listening==state then win:CancelListening() end
+		end
+		if timeout>0 then
+			state.timeout=task.delay(timeout,function() state.timeout=nil cancel() end)
+			move(timer,0,{Size=u(1,-16,0,2)})
+			move(timer,timeout,{Size=px(0,2)},Enum.EasingStyle.Linear)
 		end
 		local function listen(signal,fn) table.insert(state.signals,signal:Connect(fn)) end
 		listen(UserInputService.TextBoxFocused,cancel)
@@ -3721,44 +3991,130 @@ function Group:Keybind(opts)
 			if win.listening~=state or io.UserInputType~=Enum.UserInputType.Keyboard then return end
 			local name=io.KeyCode.Name
 			if name=="Escape" then cancel() return end
-			if processed or UserInputService:GetFocusedTextBox() then return end
+			if UserInputService:GetFocusedTextBox() then return end
 			if name=="Backspace" or name=="Delete" then cancel() c:Clear() return end
-			if not allowedKeys[name] then return end
+			if processed or not allowedKeys[name] then return end
 			if win.usedKeys[name] and win.usedKeys[name]~=input then
-				b.Caption.Text="按键已占用"
+				state.problem=keyName(name).." 已用于 "..conflict(win,name)
+				paint()
 				return
 			end
-			-- Suppress the capture press until its release, including a held key.
 			win.capturedKey=name
 			cancel()
 			c:Set(name)
 		end)
+		return true
 	end
-	onActivate(b,function() c:Listen() end)
+	c.shortcutLocations={}
+	function c:GetShortcut() return self.touchButton end
+	function c:SetShortcut(enabled,patch)
+		if win.dead then return self end
+		if patch then
+			if patch.Position~=nil then table.clear(self.shortcutLocations) end
+			for k,v in pairs(patch) do shortcut[k]=v end
+		end
+		local widget=self.touchButton
+		if enabled then
+			self:Cancel()
+			if widget then
+				if patch then widget:Configure(patch) end
+				return self
+			end
+			win:_shortcut(self,shortcut,paint)
+		elseif widget then
+			widget:Destroy()
+		else return self end
+		if opts.ShortcutChanged then opts.ShortcutChanged(enabled==true,self.touchButton) end
+		return self
+	end
+	function c:ToggleShortcut() return self:SetShortcut(self.touchButton==nil) end
+	onActivate(b,function(io)
+		if c:IsListening() then c:Cancel() return end
+		if c.touchButton or mobile() or (opts.TouchShortcut~=false and io and io.UserInputType==Enum.UserInputType.Touch) then
+			c:ToggleShortcut()
+		else c:Listen() end
+	end)
+	if opts.Picker~=false then
+		local open=button(row,"Picker",u(1,-51,.5,-17),px(34,34),glass,10)
+		icon(open,"grid",pct(.5,.5),17,muted)
+		hover(open,.5)
+		onActivate(open,function() c:OpenPicker() end)
+	end
+	function c:Release()
+		if not self.down then return false end
+		self.down,self.touchHeld=false,false
+		win.heldKeys[self]=nil
+		if target and target.heldBy==self then
+			target.heldBy=nil
+			if target:Get()~=self.previous then target:Set(self.previous) end
+		end
+		paint()
+		win:_queueHUD()
+		if opts.Released then opts.Released(self:Get()) end
+		return true
+	end
+	function c:_deactivate()
+		self:Cancel()
+		self:Release()
+		if self.picker then self.picker:Close("cancel") end
+		if not self.visible and self.touchButton then self:SetShortcut(false) end
+	end
 	row:GetPropertyChangedSignal("Visible"):Connect(function() if not row.Visible then c:Cancel() end end)
-	row:GetPropertyChangedSignal("Interactable"):Connect(function() if not row.Interactable then c:Cancel() end end)
-	function c:Trigger()
+	function c:GetMode() return mode end
+	function c:SetMode(value)
+		if value==mode then return self end
+		if not modeLabel[value] or self.windowToggle or (target and value=="Press") or (not target and value=="Toggle") then
+			return false,"该操作不支持此模式"
+		end
+		self:Cancel()
+		self:Release()
+		mode,self.mode,self.flash=value,value,nil
+		paint()
+		win:_queueHUD()
+		if opts.ModeChanged then opts.ModeChanged(value) end
+		return self
+	end
+	function c:Press()
 		if win.dead or not c.enabled or win.listening or win.popup or #win.layers>0
 			or UserInputService:GetFocusedTextBox() or game:GetService("GuiService").MenuIsOpen
-			or (c.target and not c.target.enabled) then return false end
-		if c.windowToggle then win:Toggle() end
-		if c.target then c.target:Set(not c.target:Get()) end
-		if not c.target and not c.windowToggle then
+			or (target and (not target.enabled or target.heldBy)) or self.down then return false end
+		if mode=="Hold" then
+			self.down=true
+			win.heldKeys[self]=true
+			if target then
+				self.previous=target:Get()
+				target.heldBy=self
+				if not self.previous then target:Set(true) end
+			end
+			paint()
+			win:_queueHUD()
+		else
+			if c.windowToggle then win:Toggle() end
+			if target then target:Set(not target:Get()) end
 			local token={}
 			c.flash=token
+			paint()
 			win:_queueHUD()
-			task.delay(.28,function()
-				if c.flash==token then c.flash=nil win:_queueHUD() end
+			task.delay(.25,function()
+				if not win.dead and c.flash==token then c.flash=nil paint() win:_queueHUD() end
 			end)
 		end
 		if opts.Activated then opts.Activated(c:Get()) end
 		return true
 	end
+	function c:Trigger()
+		if not self:Press() then return false end
+		if mode=="Hold" then self:Release() end
+		return true
+	end
 	input.Pressed:Connect(function()
-		if win.capturedKey~=c:Get() and c:Get()~="None" then c:Trigger() end
+		if win.capturedKey~=c:Get() and c:Get()~="None" then c:Press() end
 	end)
+	input.Released:Connect(function() if c.down and not c.touchHeld then c:Release() end end)
+	if shortcut.Enabled and opts.TouchShortcut~=false then c:SetShortcut(true) end
 	return c
 end
+-- @endstudio
 
 -- Modal layers are owned by the window. Back removes only the top layer.
 local Layer={}
@@ -3803,6 +4159,7 @@ end
 
 function Window:_sheet(title,symbol,w,h,options)
 	options=options or {}
+	self:_releaseHolds()
 	self:_dismissPopup()
 	local top=self.layers[#self.layers]
 	if top then top.root.Visible=false else self.frame.Interactable=false end
@@ -4527,50 +4884,73 @@ local function displayValue(v)
 	return tostring(v)
 end
 
-function Window:Find(query)
-	local q=(query or ""):lower():match("^%s*(.-)%s*$")
+function Window:Find(query,scope)
+	scope=scope or "All"
+	assert(scope=="All" or scope=="Pages" or scope=="Controls" or scope=="Recent","Unknown search scope")
+	local terms={}
+	for term in (query or ""):lower():gmatch("%S+") do table.insert(terms,term) end
+	local q=table.concat(terms," ")
 	local found={}
-	local function add(page,group,row,label,icon,extra)
+	local function add(page,group,row,label,icon,extra,context)
 		if label=="" or not row.Parent or row:GetAttribute("Hidden") then return end
-		local groupName=group and group.frame.Heading.Text or ""
+		local isPage=row==page.body
+		local visit=table.find(self.visits,row)
+		if (scope=="Pages" and not isPage) or (scope=="Controls" and isPage) or (scope=="Recent" and not visit) then return end
 		local title=plain(label):lower()
-		local root=page.parentPage or page
-		local section=self.grouped and root.tabGroup.title or ""
-		local aliases=page.options.Keywords or ""
-		if type(aliases)=="table" then aliases=table.concat(aliases," ") end
-		local haystack=plain(table.concat({title,section,root.title,page.title,aliases,groupName,extra or ""}," ")):lower()
-		for term in q:gmatch("%S+") do
-			if not haystack:find(term,1,true) then return end
+		local rank=visit or (isPage and 10 or 20)
+		if q~="" then
+			local groupName=group and group.frame.Heading.Text or ""
+			local aliases=plain(extra or ""):lower()
+			local path=context.." "..plain(groupName):lower()
+			local score=0
+			for _,term in ipairs(terms) do
+				local pos=title:find(term,1,true)
+				if pos then score+=pos==1 and 0 or 1
+				elseif aliases:find(term,1,true) then score+=3
+				elseif path:find(term,1,true) then score+=5
+				else return end
+			end
+			local pos=title:find(q,1,true)
+			rank=title==q and 0 or (pos==1 and 1 or (pos and 2 or 3+score))
 		end
-		local rank=title==q and 0 or (title:find(q,1,true)==1 and 1 or (title:find(q,1,true) and 2 or 3))
-		if q=="" then
-			local visit=table.find(self.visits,row)
-			rank=visit or (row==page.body and 10 or 20)
-		end
-		table.insert(found,{Page=page,Group=group,Frame=row,Label=label,Icon=icon,Rank=rank,Index=#found+1})
+		table.insert(found,{Page=page,Group=group,Frame=row,Label=label,Icon=icon,Rank=rank,Index=#found+1,
+			Kind=isPage and "Page" or "Control",Visit=visit})
 	end
 	for _,page in ipairs(self:_contentPages()) do
-		add(page,nil,page.body,page.title,self.navigation.Icons and page.options.Icon or "stack",string.format("%02d",page.index))
+		local parts={}
+		local ancestor=page
+		while ancestor do
+			table.insert(parts,ancestor.title)
+			local aliases=ancestor.options.Keywords or ""
+			table.insert(parts,type(aliases)=="table" and table.concat(aliases," ") or aliases)
+			if not ancestor.parentPage and self.grouped then table.insert(parts,ancestor.tabGroup.title) end
+			ancestor=ancestor.parentPage
+		end
+		local context=plain(table.concat(parts," ")):lower()
+		add(page,nil,page.body,page.title,self.navigation.Icons and page.options.Icon or "stack",string.format("%02d",page.index),context)
 		for _,item in ipairs(page.items) do
 			local group=item.owner
 			if group and group.searchable then
 				for _,row in ipairs(group.rows) do
 					if row:GetAttribute("Searchable")~=false then
 						local label=row:GetAttribute("SearchLabel") or row.Label.Text
-						add(page,group,row,label,group.symbol,row:GetAttribute("SearchTerms"))
+						add(page,group,row,label,group.symbol,row:GetAttribute("SearchTerms"),context)
 					end
 				end
 			elseif item.actions then
 				for _,b in ipairs(item.actions) do
 					if b.Visible and b:GetAttribute("Searchable")~=false then
-						add(page,nil,b,b.Label.Text,"controls",b:GetAttribute("SearchTerms"))
+						add(page,nil,b,b.Label.Text,"controls",b:GetAttribute("SearchTerms"),context)
 					end
 				end
 			end
 		end
 	end
 	table.sort(found,function(a,b)
-		if a.Rank==b.Rank then return a.Index<b.Index end
+		if a.Rank==b.Rank then
+			if a.Visit~=b.Visit then return (a.Visit or 99)<(b.Visit or 99) end
+			return a.Index<b.Index
+		end
 		return a.Rank<b.Rank
 	end)
 	return found
@@ -4615,23 +4995,55 @@ function Window:Reveal(result)
 	return true
 end
 
-function Window:OpenSearch(initial)
+function Window:OpenSearch(initial,scope)
 	if self.dead or #self.pages==0 or #self.layers>0 then return end
+	local scopes={"All","Pages","Controls","Recent"}
+	local labels={"全部","标签","控件","最近"}
+	scope=scope or "All"
+	assert(table.find(scopes,scope),"Unknown search scope")
 	if not self.frame.Visible then self:SetVisible(true) elseif self.mini then self:SetMinimized(false) end
-	local layer=self:_sheet("快速查找","search",488,424)
-	local body=layer.body
+	local layer=self:_sheet("快速查找","search",548,438)
+	local panel,body=layer.panel,layer.body
+	panel.Badge.Visible,panel.Title.Visible=false,false
+	panel.Close.Position=u(1,-48,0,18)
+	body.Position,body.Size=px(12,10),u(1,-24,1,-20)
 	body.CanvasSize=px(0,0)
 	body.ScrollingEnabled=false
-	local search=field(body,"Query",px(5,5),u(1,-10,0,42),"搜索标签、控件或设置名称",initial or "",self)
+	local search=field(body,"Query",px(4,4),u(1,-49,0,42),"搜索标签、控件或关键词",initial or "",self,{Icon="search",RichText=false})
 	layer.field=search
-	local summary=text(body,"Summary","",px(8,50),u(.5,-8,0,32),15,subtle)
-	local help=text(body,"Hint","上下键选择，回车定位",u(.5,-6,0,50),u(.5,0,0,32),14,subtle,regular,Enum.TextXAlignment.Right)
-	help.Visible=UserInputService.PreferredInput==Enum.PreferredInput.KeyboardAndMouse
+	local tabs=box(body,"Scopes",px(4,55),u(1,-86,0,34),hex("E1E8F8"),11)
+	local cursor=box(tabs,"Selection",px(3,3),u(.25,-6,1,-6),white,9)
+	local buttons={}
+	for i,key in ipairs(scopes) do
+		local b=button(tabs,key,pct((i-1)/4,0),pct(.25,1))
+		text(b,"Label",labels[i],px(0,0),full,15,muted,medium,Enum.TextXAlignment.Center)
+		buttons[i]=b
+	end
+	local summary=text(body,"Summary","",u(1,-80,0,55),px(72,34),14,subtle,medium,Enum.TextXAlignment.Right)
 	local results=scroll(body,"Results")
-	results.Position,results.Size=px(2,82),u(1,-4,1,-82)
-	local empty=text(results,"Empty","未找到匹配项，试试更短的关键词",px(0,0),full,16,muted,medium,Enum.TextXAlignment.Center)
+	results.Position=px(0,97)
+	local hint=text(body,"Hint","上下键选择      回车定位      Esc 关闭",u(0,9,1,-28),u(1,-18,0,28),13,subtle,regular)
+	local function resize()
+		hint.Visible=panel.Size.Y.Offset>=370 and UserInputService.PreferredInput==Enum.PreferredInput.KeyboardAndMouse
+		results.Size=u(1,0,1,hint.Visible and -127 or -97)
+	end
+	resize()
+	local empty=text(results,"Empty","",px(0,0),full,15,muted,medium,Enum.TextXAlignment.Center)
+	empty.TextWrapped=true
 	local items,nodes={},{}
 	local active=1
+	local function titleFor(label)
+		local raw=plain(label)
+		local lower=raw:lower()
+		local first,last
+		for term in search.Text:lower():gmatch("%S+") do
+			local i,j=lower:find(term,1,true)
+			if i and (not first or i<first) then first,last=i,j end
+		end
+		if not first or raw~=label then return label end
+		local color=self.accent:Lerp(ink,.18):ToHex()
+		return UI.Escape(raw:sub(1,first-1))..'<font color="#'..color..'">'..UI.Escape(raw:sub(first,last))..'</font>'..UI.Escape(raw:sub(last+1))
+	end
 	local function draw(slot,animated)
 		local b=slot.node
 		local on=slot.rank==active
@@ -4640,6 +5052,7 @@ function Window:OpenSearch(initial)
 		slot.tint(on and readable(self.accent) or self.accent:Lerp(ink,.17))
 		b.Title.TextColor3=on and self.accent:Lerp(ink,.5) or ink
 		b.Go.Visible=on
+		b.Kind.Visible=not on and panel.Size.X.Offset>=410
 	end
 	local pool
 	local function selectIndex(i,reveal)
@@ -4656,44 +5069,89 @@ function Window:OpenSearch(initial)
 	local function make(slot)
 		local b=button(results,"Result",px(2,0),u(1,-7,0,48),self.accent:Lerp(white,.845),12)
 		box(b,"IconPlate",px(9,7),px(34,34),white,10)
-		text(b,"Title","",px(54,3),u(1,-94,0,23),17,ink,bold)
-		text(b,"Path","",px(54,24),u(1,-94,0,20),14,subtle,regular)
+		text(b,"Title","",px(54,3),u(1,-111,0,23),17,ink,bold)
+		text(b,"Path","",px(54,24),u(1,-111,0,20),14,subtle,regular)
+		text(b,"Kind","",u(1,-54,0,0),u(0,40,1,0),13,subtle,medium,Enum.TextXAlignment.Right)
 		icon(b,"right",u(1,-22,.5,0),15,self.accent:Lerp(ink,.16)).Name="Go"
 		b.MouseMoved:Connect(function()
 			if slot.rank and slot.rank~=active then selectIndex(slot.rank,false) end
 		end)
-		b.Activated:Connect(function() activate(slot.rank) end)
+		local pressed
+		b.InputBegan:Connect(function(io)
+			if io.UserInputType==Enum.UserInputType.Touch then
+				pressed={input=io,start=io.Position,item=items[slot.rank],offset=results.CanvasPosition}
+			end
+		end)
+		onActivate(b,function(io)
+			if io and io.UserInputType==Enum.UserInputType.Touch then
+				local p=pressed
+				pressed=nil
+				if not p or io~=p.input or p.item~=items[slot.rank] or (io.Position-p.start).Magnitude>10
+					or (results.CanvasPosition-p.offset).Magnitude>8 then return end
+			end
+			activate(slot.rank)
+		end)
 		table.insert(nodes,slot)
 		return b
 	end
 	local function bind(slot,i)
 		local b,hit=slot.node,items[i]
 		b.Name="Result"..i
-		b.Title.Text=hit.Label
-		local root=hit.Page.parentPage or hit.Page
-		local prefix=self.grouped and root.tabGroup.title.."   /   " or ""
-		if hit.Page.parentPage then prefix..=root.title.."   /   " end
+		b.Title.Text=titleFor(hit.Label)
+		b.Kind.Text=hit.Visit and "最近" or hit.Kind=="Page" and "标签" or "控件"
+		local inset=panel.Size.X.Offset>=410 and 111 or 86
+		b.Title.Size,b.Path.Size=u(1,-inset,0,23),u(1,-inset,0,20)
+		local root=hit.Page
+		local prefix=""
+		while root.parentPage do
+			root=root.parentPage
+			prefix=root.title.."   /   "..prefix
+		end
+		if self.grouped then prefix=root.tabGroup.title.."   /   "..prefix end
 		if hit.Frame==hit.Page.body then
-			b.Path.Text=hit.Page.parentPage and (prefix.."子标签") or prefix..string.format("标签  %02d  /  %02d",hit.Page.index,#self.pages)
+			b.Path.Text=hit.Page.parentPage and (prefix..(hit.Page.parentPage.parentPage and "三级标签" or "子标签")) or prefix..string.format("标签  %02d  /  %02d",hit.Page.index,#self.pages)
 		else
 			b.Path.Text=prefix..hit.Page.title.."   /   "..(hit.Group and hit.Group.frame.Heading.Text or "页面操作")
 		end
-		if slot.icon then slot.icon:Destroy() end
-		slot.icon,slot.tint=icon(b.IconPlate,hit.Icon,pct(.5,.5),18,self.accent)
+		local symbol=hit.Icon or (hit.Kind=="Page" and "stack" or "sliders")
+		if slot.symbol~=symbol then
+			if slot.icon then slot.icon:Destroy() end
+			slot.symbol=symbol
+			slot.icon,slot.tint=icon(b.IconPlate,symbol,pct(.5,.5),18,self.accent)
+		end
 		draw(slot,false)
 	end
-	pool=listPool(results,52,function() return layer.scale.Scale end,make,bind,9)
+	pool=listPool(results,52,function() return layer.scale.Scale end,make,bind,10)
 	local function refresh()
 		if layer.closed then return end
-		items=self:Find(search.Text)
+		items=self:Find(search.Text,scope)
 		active=1
-		local blank=not search.Text:match("%S")
-		summary.Text=blank and (#self.visits>0 and "最近访问与全部设置" or "全部标签与控件") or ("匹配 "..#items.." 项")
+		summary.Text=#items.." 项"
+		empty.Text=scope=="Recent" and not search.Text:match("%S") and "从这里跳转后，最近访问的项目会出现在这里"
+			or scope=="All" and "未找到匹配项，试试更短的关键词" or "当前范围无匹配项，试试「全部」"
 		empty.Visible=#items==0
 		pool:Set(#items,0)
 	end
+	function layer:SetScope(value)
+		local index=table.find(scopes,value)
+		if not index or self.closed then return false end
+		scope=value
+		move(cursor,self.win.speed,{Position=u((index-1)/4,3,0,3)})
+		for i,b in ipairs(buttons) do
+			b.Label.TextColor3=i==index and self.win.accent:Lerp(ink,.18) or muted
+			b.Label.Font=i==index and bold or medium
+		end
+		refresh()
+		return true
+	end
+	function layer:GetScope() return scope end
+	for i,b in ipairs(buttons) do onActivate(b,function() layer:SetScope(scopes[i]) end) end
+	panel:GetPropertyChangedSignal("Size"):Connect(function()
+		resize()
+		for _,slot in ipairs(nodes) do if slot.rank then bind(slot,slot.rank) end end
+	end)
 	search:GetPropertyChangedSignal("Text"):Connect(refresh)
-	refresh()
+	layer:SetScope(scope)
 	local key=UserInputService.InputBegan:Connect(function(input)
 		if layer.closed or self.layers[#self.layers]~=layer or input.UserInputType~=Enum.UserInputType.Keyboard then return end
 		local k=input.KeyCode
@@ -5404,6 +5862,7 @@ end
 function Group:MultiSelect(opts) return picker(self,opts,true) end
 function Group:Dropdown(opts) return picker(self,opts,opts.Multi==true or opts.MultiSelect==true) end
 
+-- @studio ColorPicker Group,control,button,box,px,u,pct,full,center,white,black,ink,muted,subtle,danger,surface,stroke,text,icon,move,field,new,selectText,finite,hex,rgb,bold,medium,regular,readable,feedback,onActivate,pairActions,corner
 function Group:ColorPicker(opts)
 	local owner=self.page
 	local row,label=self:_row(opts)
@@ -5412,10 +5871,12 @@ function Group:ColorPicker(opts)
 	open.AnchorPoint=Vector2.new(0,.5)
 	label.Size=u(.44,-26,1,0)
 	local outline=surface(open,win)
-	local swatch=box(open,"Swatch",px(9,8),px(24,24),white,8)
+	local swatch=box(open,"Swatch",px(7,6),px(30,28),white,9)
 	stroke(swatch,ink,.86)
-	local code=text(open,"Hex","",px(43,0),u(1,-69,1,0),16,ink,bold)
-	icon(open,"edit",u(1,-19,.5,0),16,muted)
+	local code=text(open,"Hex","",px(45,0),u(1,-70,1,0),15,ink,bold)
+	icon(open,"drop",u(1,-18,.5,0),17,muted)
+	code.TextScaled=true
+	new("UITextSizeConstraint",code,{MinTextSize=10,MaxTextSize=15})
 	opts.Default=opts.Default or win.accent
 	local c=control(self,row,opts,function(v,initial)
 		move(swatch,initial and 0 or win.speed,{BackgroundColor3=v})
@@ -5449,7 +5910,7 @@ function Group:ColorPicker(opts)
 		local picked=original
 		local hue,sat,val=original:ToHSV()
 		local selectors={}
-		local panel=win:_sheet(label.Text,"palette",410,436,{Footer=true,Closed=function(reason)
+		local panel=win:_sheet(label.Text,"palette",594,396,{Footer=true,Closed=function(reason)
 			layer,win.colorOwner=nil,nil
 			outline(false)
 			if reason~="Confirm" and opts.Cancelled then opts.Cancelled(original) end
@@ -5484,45 +5945,79 @@ function Group:ColorPicker(opts)
 		local entry,editor=field(compare,"Hex",px(100,0),u(1,-100,0,40),"#RRGGBB","",win,{Clearable=false})
 		entry.TextXAlignment,entry.Font=Enum.TextXAlignment.Center,bold
 		entry.Focused:Connect(function() selectText(entry) end)
+		local mode=opts.Format=="HSV" and "HSV" or "RGB"
+		local format=box(body,"Format",px(0,0),px(0,31),hex("DFE8FA"),10)
+		local pointer=box(format,"Highlight",px(3,3),u(.5,-6,1,-6),white,8)
+		local buttons={}
+		for i,name in ipairs({"RGB","HSV"}) do
+			local tab=button(format,name,pct((i-1)*.5,0),pct(.5,1))
+			buttons[i]=text(tab,"Label",name,px(0,0),full,14,muted,bold,Enum.TextXAlignment.Center)
+		end
 		local channels=box(body,"Channels",px(6,0),u(1,-12,0,37))
-		local fields,views={},{}
+		local fields,views,headers={},{},{}
 		for i,id in ipairs({"R","G","B"}) do
 			local group=box(channels,id,u((i-1)/3,(i-1)*3,0,0),u(1/3,-6,1,0))
 			local f,v=field(group,"Value",px(0,0),full,"0","",win,{Compact=true})
 			f.Position,f.Size,f.TextXAlignment=px(24,0),u(1,-29,1,0),Enum.TextXAlignment.Center
 			local col=({hex("A75D58"),hex("33745F"),hex("4E7098")})[i]
-			text(v.root,"Channel",id,px(10,0),px(17,37),16,col,bold)
+			headers[i]=text(v.root,"Channel",id,px(7,0),px(16,37),14,col,bold)
 			fields[i],views[i]=f,v
 			f.Focused:Connect(function() selectText(f) end)
 		end
+		local sampleTitle=text(body,"SampleTitle",#recent>0 and "最近使用" or "常用颜色",px(0,0),px(120,23),14,muted,medium)
+		local restore=button(body,"Restore",px(0,0),px(74,26))
+		text(restore,"Caption","还原",px(0,0),full,14,win.accent,bold,Enum.TextXAlignment.Right)
 		local strip=box(body,"Palette",px(7,0),u(1,-14,0,38))
-		text(strip,"Hint",#recent>0 and "最近使用" or "常用颜色",px(0,0),px(80,38),15,muted)
-		local samples=box(strip,"Samples",px(80,0),u(1,-80,1,0))
+		local samples=box(strip,"Samples",px(0,0),full)
 		local function layout()
-			local available=math.floor(body.AbsoluteWindowSize.Y/panel.scale.Scale+.5)
-			local compact=available<250
-			local h=math.clamp(available-(compact and 171 or 183),56,117)
-			plane.Size=u(1,-16,0,h)
-			rail.Position=px(8,h+(compact and 6 or 9))
-			compare.Position=px(6,h+(compact and 43 or 49))
-			channels.Position=px(6,h+(compact and 88 or 98))
-			strip.Position=px(7,h+(compact and 131 or 143))
-			body.CanvasSize=px(0,h+(compact and 170 or 182))
+			local w=panel.panel.Size.X.Offset-32
+			local available=panel.panel.Size.Y.Offset-136
+			local wanted=w>=506 and 396 or 582
+			if panel.height~=wanted then
+				panel.height=wanted
+				panel:_layout()
+				available=panel.panel.Size.Y.Offset-136
+			end
+			local wide=w>=506
+			local split=wide and math.floor(w*.51) or 0
+			local right=wide and split+14 or 7
+			local span=w-right-8
+			local h=wide and math.clamp(available-54,112,206) or math.clamp(available-263,96,188)
+			local top=wide and 6 or h+51
+			local pw=wide and split-12 or w-16
+			plane.Size=px(pw,h)
+			rail.Position,rail.Size=px(8,h+14),px(pw,35)
+			compare.Position,compare.Size=px(right,top),px(span,40)
+			format.Position,format.Size=px(right,top+51),px(span,34)
+			channels.Position,channels.Size=px(right,top+95),px(span,37)
+			sampleTitle.Position=px(right,top+143)
+			restore.Position=px(right+span-74,top+141)
+			strip.Position,strip.Size=px(right,top+170),px(span,38)
+			body.CanvasSize=px(0,math.max(top+214,h+51))
 		end
-		body:GetPropertyChangedSignal("AbsoluteSize"):Connect(layout)
-		panel.scale:GetPropertyChangedSignal("Scale"):Connect(layout)
+		panel.panel:GetPropertyChangedSignal("Size"):Connect(layout)
 		layout()
-		local function paint(notify)
-			preview.BackgroundColor3,cursor.BackgroundColor3=picked,picked
+		local function numbers()
+			if mode=="HSV" then return {math.round(hue*360),math.round(sat*100),math.round(val*100)} end
+			return {math.round(picked.R*255),math.round(picked.G*255),math.round(picked.B*255)}
+		end
+		local function paint(notify,animate)
+			local t=animate and win.speed or 0
+			move(preview,t,{BackgroundColor3=picked})
+			cursor.BackgroundColor3=picked
 			local tint=Color3.fromHSV(hue,1,1)
 			gradient.Color=ColorSequence.new(white,tint)
-			cursor.Position=pct(sat,1-val)
-			thumb.Position,thumb.BackgroundColor3=pct(hue,.5),tint
+			move(cursor,t,{Position=pct(sat,1-val)})
+			move(thumb,t,{Position=pct(hue,.5),BackgroundColor3=tint})
+			move(pointer,t,{Position=u(mode=="RGB" and 0 or .5,3,0,3)})
+			buttons[1].TextColor3=mode=="RGB" and win.accent or subtle
+			buttons[2].TextColor3=mode=="HSV" and win.accent or subtle
 			entry.Text="#"..picked:ToHex():upper()
 			entry.TextColor3=ink
 			editor:Paint(false)
-			for i,v in ipairs({picked.R,picked.G,picked.B}) do
-				fields[i].Text=tostring(math.round(255*v))
+			for i,v in ipairs(numbers()) do
+				headers[i].Text=mode:sub(i,i)
+				fields[i].Text=tostring(v)
 				views[i]:Paint(false)
 			end
 			for _,item in ipairs(selectors) do item.tick.Visible=item.color:ToHex()==picked:ToHex() end
@@ -5533,7 +6028,7 @@ function Group:ColorPicker(opts)
 			local nextHue,s,v=col:ToHSV()
 			if s>0 then hue=nextHue end
 			sat,val=s,v
-			paint(true)
+			paint(true,true)
 		end
 		local function parse(input)
 			local digits=entry.Text:match("^%s*#?(%x+)%s*$")
@@ -5546,23 +6041,42 @@ function Group:ColorPicker(opts)
 			local valid=true
 			for i,box in ipairs(fields) do
 				local n=tonumber(box.Text)
-				local bad=not finite(n) or n%1~=0 or n<0 or n>255
+				local bad=not finite(n) or n%1~=0 or n<0 or n>(mode=="HSV" and (i==1 and 360 or 100) or 255)
 				views[i]:Paint(bad)
 				if bad then valid=false else nums[i]=n end
 			end
 			if not valid then return false end
-			if input==entry or digits:lower()~=picked:ToHex():lower() then
+			local prev=numbers()
+			if digits:lower()~=picked:ToHex():lower() then
 				selectColor(hex(digits))
-			elseif input or nums[1]~=math.round(picked.R*255) or nums[2]~=math.round(picked.G*255) or nums[3]~=math.round(picked.B*255) then
-				selectColor(rgb(nums[1],nums[2],nums[3]))
-			end
+			elseif nums[1]~=prev[1] or nums[2]~=prev[2] or nums[3]~=prev[3] then
+				if mode=="HSV" then
+					hue,sat,val=nums[1]/360,nums[2]/100,nums[3]/100
+					picked=Color3.fromHSV(hue,sat,val)
+					paint(true,true)
+				else selectColor(rgb(nums[1],nums[2],nums[3])) end
+			elseif input then paint(false) end
 			return true
 		end
 		entry.FocusLost:Connect(function() if not panel.closed then parse(entry) end end)
 		for _,box in ipairs(fields) do box.FocusLost:Connect(function() if not panel.closed then parse(box) end end) end
-		before.Activated:Connect(function() selectColor(original) end)
+		function panel:SetFormat(value)
+			if self.closed or (value~="RGB" and value~="HSV") or not parse() then return false end
+			mode=value
+			paint(false,true)
+			return true
+		end
+		function panel:GetFormat() return mode end
+		function panel:SetDraft(col)
+			if self.closed or typeof(col)~="Color3" then return false end
+			selectColor(col)
+			return true
+		end
+		for _,name in ipairs({"RGB","HSV"}) do onActivate(format[name],function() panel:SetFormat(name) end) end
+		onActivate(before,function() selectColor(original) end)
+		onActivate(restore,function() selectColor(original) end)
 		local colors=table.clone(recent)
-		for _,col in ipairs(opts.Presets or {win.accent,hex("517FA0"),hex("8273A1"),hex("B17469"),hex("D5AD62"),hex("374652")}) do
+		for _,col in ipairs(opts.Presets or {win.accent,hex("8251F5"),hex("F45185"),hex("FF994D"),hex("16BA8F"),hex("17233D")}) do
 			if #colors>=6 then break end
 			local duplicate=false
 			for _,old in ipairs(colors) do if col:ToHex()==old:ToHex() then duplicate=true end end
@@ -5570,13 +6084,13 @@ function Group:ColorPicker(opts)
 		end
 		for i,col in ipairs(colors) do
 			local button=button(samples,"Color"..i,pct((i-1)/#colors,0),pct(1/#colors,1))
-			local tile=box(button,"Tile",pct(.5,.5),px(25,25),col,9)
+			local tile=box(button,"Tile",pct(.5,.5),px(29,29),col,10)
 			tile.AnchorPoint=center
 			stroke(tile,ink,.87)
 			feedback(button,tile)
 			local tick=icon(tile,"check",pct(.5,.5),15,readable(col))
 			table.insert(selectors,{tick=tick,color=col})
-			button.Activated:Connect(function() selectColor(col) end)
+			onActivate(button,function() selectColor(col) end)
 		end
 		local function drag(b,handle,fn)
 			local d=new("UIDragDetector",b,{ResponseStyle=Enum.UIDragDetectorResponseStyle.CustomOffset})
@@ -5609,6 +6123,8 @@ function Group:ColorPicker(opts)
 	onActivate(open,function() c:Open() end)
 	return c
 end
+
+-- @endstudio
 
 function Group:Toggle(opts)
 	local r,label=self:_row(opts,self.window.compact and 44 or 62)
@@ -6795,6 +7311,7 @@ function Float:Destroy()
 	if self.dead then return end
 	self.dead=true
 	local win=self.window
+	if self.cleanup then self.cleanup() end
 	if self.tick then self.tick:Disconnect() self.tick=nil end
 	local i=table.find(win.floats,self)
 	if i then table.remove(win.floats,i) end
@@ -6971,6 +7488,198 @@ function Window:QuickButton(opts)
 	self:_refreshHUD()
 	return widget
 end
+
+-- @studio TouchShortcuts Window,UserInputService,floatAt,orientation,box,button,text,new,stroke,move,icon,px,pct,u,full,center,white,ink,hex,bold,readable,plain,keyName
+-- A tap dispatches once on release. A long press owns the pointer until release.
+local function home(widget,space,size)
+	local side=size.X+8
+	local top=math.max(52,math.floor(space.Y*.25))
+	local bottom=math.min(148,math.floor(space.Y*.28))
+	local rows=math.max(1,math.floor((space.Y-top-bottom)/side))
+	local cols=math.max(1,math.floor((space.X-24)/side))
+	local function free(at)
+		local x,y=space.X+at.X.Offset,at.Y.Offset
+		for _,v in ipairs(widget.window.floats) do
+			if v==widget then break end
+			if v.visible and v.quick and not v.dead then
+				local pos,dim=v.Frame.Position,v.Frame.Size
+				if x<pos.X.Offset+dim.X.Offset+4 and x+size.X+4>pos.X.Offset and y<pos.Y.Offset+dim.Y.Offset+4 and y+size.Y+4>pos.Y.Offset then return false end
+			end
+		end
+		return true
+	end
+	for col=0,cols-1 do
+		for row=0,rows-1 do
+			local at=u(1,-size.X-8-col*side,0,top+row*side)
+			if free(at) then return at end
+		end
+	end
+	return u(1,-size.X-8,.5,-size.Y/2)
+end
+
+function Window:_shortcut(bind,config,paint)
+	local win=self
+	local b=button(win.safe,"TouchShortcut",px(0,0),px(46,46))
+	b.ZIndex=10
+	local widget=floatAt(win,b,{Position=config.Position or nil,AutoHide=config.AutoHide~=false},home)
+	widget.quick=true
+	widget.locations=bind.shortcutLocations
+	widget.renderVisibility=function(show)
+		if show==b.Visible then return end
+		b.Visible=show
+		if show and config.Animate~=false and win.speed>0 then
+			local scale=b.Face.UIScale
+			scale.Scale=.5
+			move(scale,win.speed,{Scale=1},Enum.EasingStyle.Back)
+		end
+	end
+	local face=box(b,"Face",pct(.5,.5),full,white,23)
+	face.AnchorPoint=center
+	local zoom=new("UIScale",face,{Scale=.35})
+	local edge=stroke(face,white,.56,1.2)
+	local halo=box(face,"Grip",pct(.5,.5),u(1,8,1,8),nil,27)
+	halo.AnchorPoint=center
+	local ring=stroke(halo,white,1,2)
+	local caption=text(face,"Label","",px(5,0),u(1,-10,1,0),16,white,bold,Enum.TextXAlignment.Center)
+	caption.TextScaled=true
+	new("UITextSizeConstraint",caption,{MinTextSize=10,MaxTextSize=17})
+	local glyph,tint
+	local drag,hot=false,false
+	local speed=0
+	local function animate(size)
+		move(zoom,speed,{Scale=size},Enum.EasingStyle.Back)
+	end
+	function widget:Configure(patch)
+		for k,v in pairs(patch) do config[k]=v end
+		if patch.Position~=nil then self:SetPosition(patch.Position or nil) end
+		self.auto=config.AutoHide~=false
+		local size=math.clamp(config.Size or 46,36,84)
+		local radius=math.clamp(config.Radius or size/2,0,size/2)
+		b.Size=px(size,size)
+		face.UICorner.CornerRadius=UDim.new(0,radius)
+		halo.UICorner.CornerRadius=UDim.new(0,radius+4)
+		if glyph then glyph:Destroy() glyph,tint=nil,nil end
+		if config.Icon then glyph,tint=icon(face,config.Icon,pct(.5,.5),math.floor(size*.48),white) end
+		caption.Visible=not glyph
+		if self.draw then self.draw(true) self:_place() end
+		return self
+	end
+	widget:Configure({})
+	local last={}
+	widget.draw=function(force)
+		if force then table.clear(last) end
+		speed=config.Animate==false and 0 or win.speed
+		local active=bind.mode=="Hold" and bind.down or (bind.mode~="Hold" and bind.target and bind.target:Get())
+			or (bind.windowToggle and win.frame.Visible and not win.mini) or bind.flash~=nil
+		local enabled=bind.enabled and (not bind.target or bind.target.enabled)
+		local accent=config.Color or win.accent
+		local base=config.Background or (config.Theme=="Light" and white or hex("17223B"))
+		local bg=(active or drag) and accent or base
+		local fg=config.TextColor or readable(bg)
+		local opacity=math.clamp(config.Opacity or .78,.15,1)
+		local alpha=not enabled and .68 or (active or hot or drag) and .04 or 1-opacity
+		local key=bind:Get()
+		caption.Text=config.Label or (key~="None" and keyName(key) or bind.hotkeyLabel or plain(bind.Frame.Label.Text))
+		b.Interactable=enabled
+		if last[1]~=bg or last[2]~=alpha or last[3]~=fg then
+			last={bg,alpha,fg}
+			move(face,speed,{BackgroundColor3=bg,BackgroundTransparency=alpha})
+			move(caption,speed,{TextColor3=fg})
+			move(edge,speed,{Transparency=active and .18 or .6,Color=fg})
+			if tint then tint(fg) end
+		end
+	end
+	local touch,origin,start,armed,wandered,started
+	local signals={}
+	local function listen(signal,fn)
+		table.insert(signals,signal:Connect(fn))
+	end
+	local function finish(cancel)
+		if not touch then return end
+		local tap=not cancel and not drag and not wandered and (config.Draggable==false or os.clock()-started<math.clamp(config.DragDelay or .5,.15,2))
+		if armed then task.cancel(armed) armed=nil end
+		for _,sig in ipairs(signals) do sig:Disconnect() end
+		table.clear(signals)
+		touch=nil
+		if drag then
+			local p,space=b.Position,win.safe.AbsoluteSize
+			local right=p.X.Offset+b.Size.X.Offset/2>space.X/2 and 1 or 0
+			local bottom=p.Y.Offset+b.Size.Y.Offset/2>space.Y/2 and 1 or 0
+			widget.locations[orientation(space)]=u(right,p.X.Offset-right*space.X,bottom,p.Y.Offset-bottom*space.Y)
+		end
+		drag,hot,widget.dragging=false,false,false
+		if win.dead or widget.dead then return end
+		move(ring,speed,{Transparency=1})
+		animate(1)
+		if tap and b.Visible and b.Interactable then
+			if bind.mode=="Hold" then
+				if bind.touchHeld then bind:Release() else
+					if bind:Press() and bind.down then bind.touchHeld=true end
+				end
+			else bind:Trigger() end
+		end
+		widget.draw()
+	end
+	b.InputBegan:Connect(function(io)
+		local mouse=io.UserInputType==Enum.UserInputType.MouseButton1
+		if not mouse and io.UserInputType~=Enum.UserInputType.Touch then return end
+		if touch or not b.Interactable or win.listening or win.popup or #win.layers>0 then return end
+		touch,origin,start,started=io,b.Position,Vector2.new(io.Position.X,io.Position.Y),os.clock()
+		hot,wandered=true,false
+		widget.draw()
+		animate(.9)
+		if config.Draggable~=false then
+			local delayTime=math.clamp(config.DragDelay or .5,.15,2)
+			if speed>0 then move(ring,delayTime,{Transparency=.15},Enum.EasingStyle.Linear) end
+			armed=task.delay(delayTime,function()
+				armed=nil
+				if touch~=io or widget.dead or win.dead or wandered then return end
+				drag,widget.dragging=true,true
+				widget.draw()
+				animate(1.1)
+				move(ring,speed,{Transparency=.08})
+			end)
+		end
+		listen(UserInputService.InputChanged,function(changed)
+			if mouse and changed.UserInputType~=Enum.UserInputType.MouseMovement then return end
+			if not mouse and changed~=io then return end
+			local delta=Vector2.new(changed.Position.X,changed.Position.Y)-start
+			if not drag then
+				if delta.Magnitude>10 then wandered=true end
+				return
+			end
+			widget.locations[orientation(win.safe.AbsoluteSize)]=px(origin.X.Offset+delta.X,origin.Y.Offset+delta.Y)
+			widget:_place()
+		end)
+		listen(UserInputService.InputEnded,function(ended)
+			if ended==io or (mouse and ended.UserInputType==Enum.UserInputType.MouseButton1) then
+				finish(ended.UserInputState==Enum.UserInputState.Cancel)
+			end
+		end)
+		listen(UserInputService.WindowFocusReleased,function() finish(true) end)
+		listen(b:GetPropertyChangedSignal("Visible"),function() if not b.Visible then finish(true) end end)
+	end)
+	widget.cleanup=function()
+		if b.Visible and not win.dead and speed>0 then
+			local ghost=b:Clone()
+			ghost.Name,ghost.Interactable,ghost.Parent="ShortcutExit",false,win.safe
+			move(ghost.Face.UIScale,speed,{Scale=.05})
+			task.delay(speed,function() ghost:Destroy() end)
+		end
+		finish(true)
+		if bind.touchHeld then bind:Release() end
+		bind.touchButton=nil
+		if not win.dead then paint() end
+	end
+	bind.touchButton=widget
+	widget.draw()
+	widget:_place()
+	paint()
+	animate(1)
+	return widget
+end
+-- @endstudio
+
 
 -- @studio Watermark Window,checkLayoutFlag,floatAt,bindLayout,finite,captionWidth,rich,readable,move,box,px,u,pct,full,text,icon,mark,new,stroke,ink,muted,white,hex,bold,Players
 -- A field's display order and its narrow-screen priority are independent.
@@ -7184,7 +7893,8 @@ function Window:Watermark(opts)
 		if not dirty and lastSize==space and lastAccent==self.accent and lastMotion==speed then return end
 		local t=shown and lastSize==space and speed or 0
 		dirty,lastSize,lastAccent,lastMotion=false,space,self.accent,speed
-		local small=config.Compact or space.X<460
+		local small=config.Compact~=false
+		local narrow=space.X<600 or space.Y<420
 		local dark=config.Theme=="Dark"
 		local minimal=config.Style=="Minimal"
 		local accent=config.Accent or self.accent
@@ -7193,15 +7903,15 @@ function Window:Watermark(opts)
 		local base=config.Background or (dark and hex("152039") or hex("F6F9FF"))
 		local chip=config.ChipColor or base:Lerp(accent,dark and .24 or .11)
 		local color=dark and accent:Lerp(white,.48) or accent:Lerp(ink,.15)
-		local h=math.round(config.Height or (small and 36 or 44))
+		local h=math.round(config.Height or (small and 32 or 44))
 		local pad=small and 4 or 6
 		local cellH=h-2*pad
 		local radius=math.min(config.Radius or 13,h/2)
 		local gap=config.Gap or pad
-		local fs=math.min(config.TextSize or 15,cellH-3)
-		local is=math.min(config.IconSize or 16,cellH-2)
-		local max=math.max(1,math.floor(math.min(config.MaxWidth or math.huge,space.X-2*(config.Margin or 12))))
-		local opacity=config.Opacity or (config.Style=="Solid" and 1 or .96)
+		local fs=math.min(config.TextSize or (small and 13 or 15),cellH-3)
+		local is=math.min(config.IconSize or (small and 14 or 16),cellH-2)
+		local max=math.max(1,math.floor(math.min(config.MaxWidth or (small and (narrow and 192 or 264) or math.huge),space.X-2*(config.Margin or 12))))
+		local opacity=config.Opacity or (config.Style=="Solid" and 1 or (small and .85 or .96))
 		shade.Enabled=config.Style==nil or config.Style=="Glass"
 		move(plate,t,{BackgroundTransparency=1-opacity,BackgroundColor3=base})
 		move(plate.UICorner,t,{CornerRadius=UDim.new(0,math.max(0,radius-1))})
@@ -7229,7 +7939,7 @@ function Window:Watermark(opts)
 		title.Visible=config.ShowTitle~=false and title.Text~=""
 		if title.Visible then
 			x+=tile.Visible and 8 or 6
-			title.TextSize=math.min(config.TitleSize or 18,h-6)
+			title.TextSize=math.min(config.TitleSize or (small and 15 or 18),h-6)
 			local tw=math.max(0,math.min(config.TitleWidth or 162,captionWidth(title.Text,title.TextSize)+3,max-x-pad))
 			move(title,t,{Position=px(x,0),Size=px(tw,h),TextColor3=fg})
 			x+=tw+4
@@ -7427,9 +8137,10 @@ Window.Watermarker=Window.Watermark
 -- Bind identity stays stable across sorting, re-entry and delayed removal.
 local function hotkeyState(win,bind,opts,activeOnly)
 	local key=bind:Get()
-	if not bind.visible or not bind.Frame.Parent or (key=="None" and not opts.ShowUnbound) then return end
+	if bind.showInHotkeys==false or not bind.visible or not bind.Frame.Parent or (key=="None" and not opts.ShowUnbound) then return end
 	local enabled=bind.enabled and (not bind.target or bind.target.enabled)
-	local on=(bind.target and bind.target:Get()) or (bind.windowToggle and win.frame.Visible and not win.mini) or bind.flash~=nil
+	local on=bind.down or (bind.mode~="Hold" and bind.target and bind.target:Get()) or (bind.windowToggle and win.frame.Visible and not win.mini)
+		or (not bind.target and not bind.windowToggle and bind.flash~=nil)
 	local active=enabled and on and key~="None"
 	if activeOnly and not active then return end
 	return key,enabled,active
@@ -7494,20 +8205,33 @@ local function fadeParts(root)
 	end
 end
 
-local keyNames={
-	LeftControl="LCtrl",RightControl="RCtrl",LeftShift="LShift",RightShift="RShift",
-	LeftAlt="LAlt",RightAlt="RAlt",CapsLock="Caps",PageDown="PgDn",PageUp="PgUp",
-	Return="Enter",Insert="Ins",Space="Space",Backquote="`",Semicolon=";",Quote="'",
-	Comma=",",Period=".",Slash="/",BackSlash="\\",Minus="-",Equals="=",LeftBracket="[",RightBracket="]",
-	Zero="0",One="1",Two="2",Three="3",Four="4",Five="5",Six="6",Seven="7",Eight="8",Nine="9",
-	KeypadPeriod="Num.",KeypadDivide="Num/",KeypadMultiply="Num*",KeypadMinus="Num-",
-	KeypadPlus="Num+",KeypadEnter="NumEnt",KeypadEquals="Num=",Print="PrtSc",
-	ScrollLock="ScrLk",NumLock="Num",LeftMeta="LMeta",RightMeta="RMeta",
-}
-local function keyName(key)
-	local num=key:match("^Keypad(%a+)$")
-	if num and keyNames[num] then return "Num"..keyNames[num] end
-	return keyNames[key] or key
+-- A hold shortcut follows the actual pointer lifetime, including releases outside the row.
+local function bindHotkeyRow(b,resolve)
+	local held,watch
+	local function release()
+		if watch then watch:Disconnect() watch=nil end
+		local bind=held
+		held=nil
+		if bind then bind:Release() end
+	end
+	b.InputBegan:Connect(function(io)
+		if io.UserInputType~=Enum.UserInputType.MouseButton1 and io.UserInputType~=Enum.UserInputType.Touch then return end
+		local bind=resolve()
+		if not bind or not b.Interactable or bind.mode~="Hold" or bind:Get()=="None" then return end
+		release()
+		if not bind:Press() or not bind.down then return end
+		held=bind
+		local function check()
+			if io.UserInputState==Enum.UserInputState.End or io.UserInputState==Enum.UserInputState.Cancel then release() end
+		end
+		watch=io:GetPropertyChangedSignal("UserInputState"):Connect(check)
+		check()
+	end)
+	b.Destroying:Connect(release)
+	onActivate(b,function()
+		local bind=resolve()
+		if b.Interactable and bind and bind.mode~="Hold" and bind:Get()~="None" then bind:Trigger() end
+	end)
 end
 
 local function zenBinds(win,opts)
@@ -7572,7 +8296,7 @@ local function zenBinds(win,opts)
 	local maxRows=rowLimit(opts.MaxRows)
 	local activeOnly=opts.OnlyActive
 	if activeOnly==nil then activeOnly=not opts.ShowUnbound end
-	local requestedScale,showKeys=opts.Scale or 1,opts.ShowKeys==true
+	local requestedScale,showKeys=opts.Scale,opts.ShowKeys==true
 	local rows,ordered={},{}
 	local right
 	local function makeRow(bind,index)
@@ -7592,9 +8316,7 @@ local function zenBinds(win,opts)
 		local label,labelShadow=lettering(inset,"Title",face)
 		local row={index=index,node=b,measure=measureLabel(face),fade=fadeParts(group),name=name,tile=tile,pill=pill,slot=slot,
 			label=label,labelShadow=labelShadow,key=key,shade=shade,alpha=0,dx=80}
-		b.Activated:Connect(function()
-			if b.Interactable and bind:Get()~="None" then bind:Trigger() end
-		end)
+		bindHotkeyRow(b,function() return bind end)
 		rows[bind]=row
 		return row
 	end
@@ -7731,7 +8453,9 @@ local function zenBinds(win,opts)
 		local anchor=top>0 and ordered[math.floor(top/pitch)+1] or nil
 		local available=math.max(1,math.min(space.X-16,opts.Width or math.huge))
 		-- Fit a title, one full row and enough space for a readable label.
-		scale=math.min(math.clamp(requestedScale,.3,3),math.max(.3,(space.X-16)/384),
+		local compact=UserInputService.TouchEnabled or space.X<600 or space.Y<420
+		local baseline=opts.Compact==false and 1 or (compact and .44 or .56)
+		scale=math.min(math.clamp(requestedScale or baseline,.3,3),math.max(.3,(space.X-16)/384),
 			math.max(.3,(space.Y-8)/(2*h+gap)),math.max(.3,available/200))
 		zoom.Scale=scale
 		local cap=math.max(120,math.floor(available/scale))
@@ -7778,7 +8502,7 @@ local function zenBinds(win,opts)
 			return a.nameWidth>b.nameWidth
 		end)
 		local reserve=UserInputService.TouchEnabled and 148 or 8
-		local limit=math.min(maxRows,math.max(1,math.floor(((space.Y-reserve)/scale-h)/(h+gap))))
+		local limit=math.min(maxRows,opts.MaxRows==nil and not widget.rowsSet and (compact and 3 or 5) or math.huge,math.max(1,math.floor(((space.Y-reserve)/scale-h)/(h+gap))))
 		local count=#ordered
 		local index=anchor and table.find(ordered,anchor)
 		local delta=index and (index-1)*pitch-anchor.toY or 0
@@ -7818,6 +8542,7 @@ local function zenBinds(win,opts)
 	end
 	function widget:SetMaxRows(value)
 		maxRows=rowLimit(value)
+		widget.rowsSet=true
 		win:_refreshHUD()
 		return self
 	end
@@ -7849,6 +8574,7 @@ local function zenBinds(win,opts)
 end
 
 local function glassBinds(self,opts)
+	opts=table.clone(opts)
 	local widget=hudCard(self,"Hotkeys",opts,hotkeyHome)
 	local panel=widget.Frame
 	local handle=box(panel,"Handle",px(0,0),u(1,-39,0,42))
@@ -7864,18 +8590,24 @@ local function glassBinds(self,opts)
 	list.ScrollBarThickness=2
 	local empty=text(list,"Empty","暂未绑定快捷键",px(7,0),u(1,-14,0,35),14,widget.muted)
 	local rows={}
-	local maxRows=math.clamp(math.floor(opts.MaxRows or 6),1,20)
-	local pitch=36
+	local maxRows=math.clamp(math.floor(opts.MaxRows or (opts.Compact==false and 6 or 4)),1,20)
+	if opts.ShowMode==nil then opts.ShowMode=opts.Compact==false end
+	local pitch=opts.ShowMode==false and 34 or 48
+	local divider=box(panel,"Divider",px(13,41),u(1,-26,0,1),widget.muted)
+	divider.BackgroundTransparency=.82
 	local function makeRow(index)
 		local b=button(list,"Key"..index,px(0,(index-1)*pitch),u(1,-4,0,pitch-2),widget.base,9)
-		local dot=box(b,"Status",px(13,17),px(7,7),line,7)
+		local dot=box(b,"Status",px(13,(pitch-2)/2),px(7,7),line,7)
 		dot.AnchorPoint=center
-		local label=text(b,"Title","",px(25,0),u(1,-96,1,0),15,widget.ink,medium)
+		local label=text(b,"Title","",px(25,opts.ShowMode==false and 0 or 3),u(1,-96,0,opts.ShowMode==false and 34 or 22),15,widget.ink,bold)
+		local detail=text(b,"Mode","",px(25,24),u(1,-96,0,18),13,widget.muted,medium)
+		detail.Visible=opts.ShowMode~=false
 		local cap=text(b,"Keycap","",u(1,-7,.5,0),px(42,23),13,widget.ink,bold,Enum.TextXAlignment.Center)
 		cap.AnchorPoint=Vector2.new(1,.5)
 		cap.BackgroundTransparency=0
 		corner(cap,7)
-		local item={node=b,dot=dot,cap=cap,label=label}
+		local rim=stroke(cap,widget.muted,.82)
+		local item={node=b,dot=dot,cap=cap,label=label,detail=detail,rim=rim}
 		local function paint()
 			local alpha=item.active and .43 or 1
 			if item.hover and b.Interactable then alpha=.14 end
@@ -7884,9 +8616,7 @@ local function glassBinds(self,opts)
 		item.paint=paint
 		b.MouseEnter:Connect(function() item.hover=true paint() end)
 		b.MouseLeave:Connect(function() item.hover=false paint() end)
-		b.Activated:Connect(function()
-			if b.Interactable and item.bind and item.bind:Get()~="None" then item.bind:Trigger() end
-		end)
+		bindHotkeyRow(b,function() return item.bind end)
 		return item
 	end
 	widget.collapsed=opts.Collapsed==true
@@ -7904,34 +8634,54 @@ local function glassBinds(self,opts)
 			item.bind,item.active=bind,active
 			local b=item.node
 			b.Visible,b.Interactable=true,enabled and key~="None"
-			local width=math.clamp(16+#key*7,30,112)
-			item.cap.Size=px(width,23)
-			item.cap.Text=key
-			item.label.Size=u(1,-width-40,1,0)
+			local value=bind.hotkeyValue
+			if type(value)=="table" then value=value:Get() end
+			local short=keyName(key)
+			local caption=value~=nil and tostring(value) or short
+			local width=math.clamp(captionWidth(caption,13)+16,32,math.min(98,math.max(40,(opts.Width or (opts.Compact==false and 236 or 196))*.4)))
+			item.cap.Size=px(width,25)
+			item.cap.Text=caption
+			item.rim.Enabled=not item.active
+			item.label.Size=u(1,-width-40,0,opts.ShowMode==false and 34 or 22)
+			item.detail.Size=u(1,-width-40,0,18)
+			local mode=bind.mode=="Hold" and "按住" or (bind.mode=="Toggle" and "切换" or "单次")
+			item.detail.Text=not enabled and "已禁用" or key=="None" and "未绑定" or (mode..(value~=nil and "  ·  "..short or ""))
+			item.detail.TextColor3=active and color or widget.muted
 			item.label.Text=bind.hotkeyLabel or bind.Frame.Label.Text
 			item.label.TextTransparency=b.Interactable and 0 or .38
-			item.cap.TextColor3=widget.ink
-			item.cap.BackgroundColor3=widget.base
-			if item.active then
-				item.cap.TextColor3=readable(color)
-				item.cap.BackgroundColor3=color
-			end
-			item.dot.BackgroundColor3=item.active and color or widget.muted
-			item.dot.BackgroundTransparency=item.active and 0 or .64
+			move(item.cap,self.speed,{TextColor3=item.active and readable(color) or widget.ink,
+				BackgroundColor3=item.active and color or widget.base})
+			move(item.dot,self.speed,{BackgroundColor3=item.active and color or widget.muted,BackgroundTransparency=item.active and 0 or .64})
 			item.paint()
 		end
 		for i=n+1,#rows do rows[i].node.Visible=false rows[i].bind=nil end
 		empty.Visible=n==0
 		count.Text=tostring(n)
+		divider.Visible=not widget.collapsed
 		local space=self.safe.AbsoluteSize
 		local reserve=UserInputService.TouchEnabled and 216 or 70
 		local h=math.min(math.max(1,n),maxRows,math.max(1,math.floor((space.Y-reserve)/pitch)))*pitch
-		local width=math.clamp(opts.Width or 224,174,math.max(174,space.X-16))
+		local width=math.clamp(opts.Width or (opts.Compact==false and 236 or 196),174,math.max(174,space.X-16))
 		list.Visible=not widget.collapsed
 		list.Size=u(1,-14,0,h)
 		list.CanvasSize=px(0,math.max(1,n)*pitch)
 		panel.Size=px(math.min(width,math.max(80,space.X-16)),widget.collapsed and 42 or h+49)
 		move(arrow,self.speed,{Rotation=widget.collapsed and -90 or 0})
+	end
+	function widget:SetOnlyActive(value)
+		opts.OnlyActive=value==true
+		self.window:_refreshHUD()
+		return self
+	end
+	function widget:SetShowUnbound(value)
+		opts.ShowUnbound=value==true
+		self.window:_refreshHUD()
+		return self
+	end
+	function widget:SetMaxRows(value)
+		maxRows=math.clamp(math.floor(value),1,20)
+		self.window:_refreshHUD()
+		return self
 	end
 	function widget:SetCollapsed(value)
 		self.collapsed=value==true
@@ -7956,6 +8706,6 @@ function Window:Hotkeys(opts)
 end
 Window.HotKeys=Window.Hotkeys
 
-UI.Version="1.14.0"
+UI.Version="1.17.0"
 UI.Icon=icon
 return UI

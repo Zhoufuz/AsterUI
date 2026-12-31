@@ -38,12 +38,36 @@ video:SelectSubTab("effects") -- 按 Id 定位
 basic:Select() -- 同时切到所属主标签
 ```
 
-- 子页支持 `Group`、`Custom`、`Actions`，只嵌套一层。相同主标签内的子页 Id 必须唯一，省略时使用序号字符串。
+- 子页支持 `Group`、`Custom`、`Actions`，最多支持三级标签（包含主标签）。同一父页下的子页 Id 必须唯一，省略时使用序号字符串。
 - 主标签没有控件时默认选中第一个子页。直接加在主标签上的内容显示在“概览”，可在创建主标签时用 `OverviewTitle` 改名。
 - `SelectSubTab(1)` 选中第一个子页，`SelectSubTab(0)` 返回概览。找不到目标时返回 `false`。
 - `GetActiveSubTab()` 返回当前子页对象，概览或没有子页时返回 `nil`。搜索支持同时输入主标签名、子标签名和控件名。
 
 给子标签传入 `Badge`，或调用 `effects:SetBadge({Text = "新", Tone = "Success"})` 动态更新。用 `effects:UpdateBadge({Text = 3})` 只改文字并保留样式，用 `effects:SetBadge(nil)` 移除。样式见[徽章](reference.md#徽章)。
+
+## 三级标签
+
+在二级标签上再次调用 `SubTab`，就能把“画面 / 特效”拆成“光照”和“阴影”。第三级使用下划线标记选中项，只有进入对应的二级标签时才显示。
+
+![画面下的特效标签，当前选中光照，旁边有阴影、泛光和雾效](screenshots/Aster-ThirdTabs.jpg)
+
+接在上面的子标签示例之后运行。`effects` 原来的“动态阴影”开关保留在“概览”中。
+
+```luau
+local light = effects:SubTab("光照", {Id = "light", Icon = "spark"})
+local shadow = effects:SubTab("阴影", {Id = "shadow", Badge = "新"})
+light:Group("环境光"):Toggle({Label = "自动曝光", Default = true})
+shadow:Group("投影"):Toggle({Label = "柔和阴影", Default = true})
+
+shadow:Select() -- 从其他页面也可以直达画面 / 特效 / 阴影
+assert(video:GetActiveSubTab() == effects)
+assert(effects:GetActiveSubTab() == shadow)
+```
+
+- `effects:SelectSubTab("light")` 进入光照，`effects:SelectSubTab(0)` 返回特效的概览。没有直接添加的控件时，概览隐藏，默认打开第一个三级标签。
+- 各分支分别记住选中的子页和滚动位置。切回“特效”会恢复离开前的三级页。
+- 不同父页可以各自使用相同的 Id。搜索框输入“画面 特效 阴影 柔和阴影”可以直接定位到开关。
+- 创建三级标签后仍可添加 `Group`、`Custom` 和 `Actions`，不能再创建第四级标签。
 
 ## 标签页分组
 
@@ -152,6 +176,17 @@ preview:Group("模型", "cube"):Value({Label = "显示模式", Text = "预览"})
 
 使用稳定且唯一的字符串 `Id` 关联页面和导出的布局。省略时按创建序号生成。保留原有 `win:Tab("首页")` 写法。调整位置或样式时可以直接调用 `win:SetNavigation({Position = "Right", Style = "Line"})`。
 
+### 内置图标
+
+在标签或屏幕快捷键选项中填入 `Icon = "sun"` 即可使用。下图按行列出常用图标，名称从左到右排列。
+
+![36 个内置图标实拍](screenshots/Aster-Icons.jpg)
+
+1. `window`、`panel`、`grid`、`keyboard`、`home`、`settings`、`sun`、`moon`、`shield`
+2. `lock`、`save`、`trash`、`palette`、`drop`、`edit`、`heart`、`eye`、`sound`
+3. `bell`、`message`、`star`、`spark`、`bolt`、`layers`、`person`、`phone`、`camera`
+4. `sliders`、`compass`、`clock`、`info`、`alert`、`search`、`check`、`close`、`reset`
+
 ### 保存和恢复布局
 
 示例中的 `LayoutFlag = "tabLayout"` 将布局写入[导出的配置](configuration.md)。需要跨会话使用时，请保存导出的 JSON，下次创建好页面和分组后再导入。省略 `LayoutFlag` 时可单独读取和恢复布局。
@@ -186,7 +221,19 @@ local hits = win:Find("景深")
 if hits[1] then win:Reveal(hits[1]) end
 ```
 
-- `win:OpenSearch("初始文字")` 打开查找弹窗，已有其他模态弹窗时不打开。`win:Find(query)` 返回包含 Page、Group、Frame、Label 和 Icon 的结果列表。对标签和页脚操作，Group 为空。
+输入多个词时用空格分隔，例如「画面 背景」。完整名称优先，其次是名称前缀、名称中包含关键词的项目，再到别名和路径匹配。用上下键选择，回车定位，Esc 关闭。选择控件后会展开折叠的分组并短暂高亮目标。
+
+```luau
+local search = win:OpenSearch("背景", "Controls")
+if search then
+    search:SetScope("All")
+    print(search:GetScope())
+end
+local recent = win:Find("", "Recent")
+```
+
+- `OpenSearch(query, scope)` 和 `Find(query, scope)` 默认搜索全部（`All`），也可以限定标签（`Pages`）、控件及页面操作（`Controls`）或最近定位过的五项（`Recent`）。最近记录仅保留在当前窗口。
+- 已有其他弹窗时，`OpenSearch` 不会打开新面板。`Find` 返回包含 Page、Group、Frame、Label、Icon 和 Kind 的列表。Kind 为 Page 或 Control。对标签和页脚操作，Group 为空。
 - 搜索范围包括标签组名、页面名称、页内分组标题、控件标签、Flag 和 Keywords，不检索文本框中的草稿或值。输入「界面 外观 阴影」可跨组找到上例中的开关。用 `Keywords` 传单个字符串或数组。控件、页脚动作或分组可设置 `Searchable=false`。已隐藏的控件会从结果中移除。
 
 ![搜索「背景」后按页面和分组定位到匹配控件](screenshots/Aster-Find.jpg)

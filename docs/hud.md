@@ -71,7 +71,16 @@ local key = group:Keybind({
 
 ### 运行时调整
 
-以下方法用于上一节创建的分块面板。如果保留了 `Style = "Glass"`，可使用 `keys:SetCollapsed(true)` 收起面板，行数则在创建时通过 `MaxRows` 指定。
+磨砂面板显示键帽、操作名称和模式。设为 `ShowMode = false` 可压缩行高。按住模式的快捷键支持直接按住悬浮行，松开后恢复。未绑定的条目只用于展示。
+
+![磨砂快捷键面板展示切换、单次和按住模式](screenshots/Aster-Hotkeys-Glass.jpg)
+
+```luau
+local glass = win:Hotkeys({Style = "Glass", Theme = "Light", ShowMode = true})
+glass:SetShowUnbound(true):SetMaxRows(5):SetOnlyActive(false)
+```
+
+分块面板保留原来的布局和按名称宽度排序。以下代码接在分块面板的创建示例之后运行。
 
 ```luau
 keys:SetScale(0.75)
@@ -88,18 +97,20 @@ keys:SetMaxRows(5)
 
 ![面板在右侧显示快捷键和数值](screenshots/Aster-Hotkeys-Right.jpg)
 
+![收起窗口后的 Hotkeys、水印与屏幕快捷键](screenshots/Aster-PocketHUD.jpg)
+
 ### 创建选项
 
 | 面板选项 | 行为 |
 | --- | --- |
-| `Scale` | 默认 1，可设置 0.3 到 3。原始行高 56，间距 12。空间不足时会自动缩小 |
+| `Scale` | 触屏或小屏默认 0.44，其余默认 0.56。`Compact = false` 使用 1，可设置 0.3 到 3。原始行高 56，间距 12。空间不足时会自动缩小 |
 | `Width` | 限制分块样式的最大显示宽度。默认随最长一行变化 |
 | `OnlyActive = false` | 同时保留未生效的已绑定项。关闭的开关只显示名称 |
 | `ShowKeys = true` | 方块显示绑定键名。指定了 `HotkeyValue` 时优先显示该值 |
 | `ShowUnbound = true` | 也显示未分配的项目。若同时指定 `OnlyActive = true`，则仍按生效状态筛选 |
-| `MaxRows` | 限制可见行数，超出后滚动。默认按可用高度计算 |
+| `MaxRows` | 限制可见行数，超出后滚动。分块样式触屏或小屏默认最多 3 行，其他屏幕最多 5 行，空间不足继续缩减 |
 | `Collapsed = true` | 初始折叠。运行时调用 `keys:SetCollapsed(false)` 展开 |
-| `Style = "Glass"` | 使用本页顶部的磨砂卡片，可搭配 `Theme = "Dark"`。默认最多显示 6 行 |
+| `Style = "Glass"` | 使用本页顶部的磨砂卡片，可搭配 `Theme = "Dark"`。默认最多显示 4 行。`ShowMode = true` 显示模式，`Compact = false` 恢复 6 行和模式说明 |
 
 在单个 `Keybind` 上设置 `ShowInHotkeys = false` 可隐藏该项。窗口显隐键默认不在活动列表中显示，可用 `ShowInHotkeys = true` 加入。详见[按键绑定](keybinds.md)。
 

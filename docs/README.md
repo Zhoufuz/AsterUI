@@ -1,5 +1,5 @@
 ---
-description: 为 Roblox 客户端创建可拖动的设置面板。本文档对应 Aster UI 1.14.0。
+description: 为 Roblox 客户端创建可拖动的设置面板。本文档对应 Aster UI 1.17.0。
 ---
 
 # Aster UI
@@ -24,8 +24,8 @@ description: 为 Roblox 客户端创建可拖动的设置面板。本文档对�
 
 ## 窗口收起后
 
-水印可以显示玩家名称、帧率、网络延迟、本地时间和自定义字段。支持换序动画和数值滚动，窄屏优先保留你指定的信息。快捷按钮仍然能控制窗口里的开关。
+水印可以显示玩家名称、帧率、网络延迟、本地时间和自定义字段。支持换序动画和数值滚动，窄屏优先保留你指定的信息。手机上点键帽就能创建[屏幕快捷键](keybinds.md#屏幕快捷键)，长按半秒即可移动。
 
-![主窗口隐藏后，快捷键面板、水印和窗口阴影按钮仍可用](screenshots/Aster-HUD.jpg)
+![主窗口隐藏后的紧凑水印、Hotkeys 和屏幕快捷键](screenshots/Aster-PocketHUD.jpg)
 
 [设置水印](watermark.md) · [绑定显隐键](keybinds.md) · [查看 Luau 源码](https://github.com/Zhoufuz/AsterUI/blob/main/src/main.luau)
