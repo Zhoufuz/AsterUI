@@ -9,7 +9,7 @@
   <a href="https://raw.githubusercontent.com/Zhoufuz/AsterUI/main/AsterUI.rbxm"><strong>下载模块</strong></a>&ensp;·&ensp;<a href="#快速接入">快速接入</a>&ensp;·&ensp;<a href="https://golt.gitbook.io/aster-ui/">GitBook</a>&ensp;·&ensp;<a href="docs/gallery.md">图集</a>
 </p>
 
-**Aster UI 1.13.0** 用一份脚本适配桌面和手机。用[子标签](docs/navigation.md#子标签)拆分长页面，切换时保留各自的滚动位置。给控件加上 [Tooltip](docs/reference.md#控件提示)，鼠标悬停或手机长按就能查看说明。
+**Aster UI 1.14.0** 用一份脚本适配桌面和手机。用[子标签](docs/navigation.md#子标签)拆分长页面，切换时保留各自的滚动位置。用[通知](docs/notifications.md)显示任务进度或提供快捷操作。用[徽章](docs/reference.md#徽章)显示状态和未读数。给控件加上 [Tooltip](docs/reference.md#控件提示)，鼠标悬停或手机长按就能查看说明。
 
 ## 快速接入
 

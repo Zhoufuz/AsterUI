@@ -56,7 +56,8 @@ local win = ui.new({
 | `Opacity` | `0.87` | 不透明度，范围 0.35 到 1 |
 | `DisplayOrder` | `40` | 主界面显示顺序，背景比它低一层 |
 | `Duration` | `3` | 默认通知停留秒数 |
-| `MaxNotifications` | `3` | 同屏通知上限，取值 1 到 3 |
+| `MaxNotifications` | `3` | 同屏通知上限，取值 1 到 6 |
+| [`Notifications`](notifications.md) | `{}` | 设置通知的主题、位置、尺寸、计时和操作按钮 |
 | `Density` | `"Compact"` | 桌面和手机默认使用[紧凑布局](compact.md)。设为 `"Comfortable"` 可加大行高，窄屏开关每行一个 |
 | `Balance` | `true` | 允许紧凑布局下相邻的短开关在窄屏并排显示。所有分组始终保持完整。[布局规则](compact.md) |
 | `TransitionTime` | `0.28` | 切页时长，单位为秒，可取 0 到 1。设为 0 只关闭切页过渡 |

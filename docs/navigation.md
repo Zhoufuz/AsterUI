@@ -43,6 +43,8 @@ basic:Select() -- 同时切到所属主标签
 - `SelectSubTab(1)` 选中第一个子页，`SelectSubTab(0)` 返回概览。找不到目标时返回 `false`。
 - `GetActiveSubTab()` 返回当前子页对象，概览或没有子页时返回 `nil`。搜索支持同时输入主标签名、子标签名和控件名。
 
+给子标签传入 `Badge`，或调用 `effects:SetBadge({Text = "新", Tone = "Success"})` 动态更新。用 `effects:UpdateBadge({Text = 3})` 只改文字并保留样式，用 `effects:SetBadge(nil)` 移除。样式见[徽章](reference.md#徽章)。
+
 ## 标签页分组
 
 用 `win:TabGroup()` 把相关页面放在一起。横向标签栏显示置顶页和当前组的页面，点组名打开总览。侧栏按组显示所有页面，点组名可折叠或展开。总览里点页面可以直接跳转，点分组标题回到该组上次浏览的页面。第一次进入时打开组内第一页。

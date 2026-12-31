@@ -152,7 +152,7 @@ description: 在桌面和手机上比较同一组件的布局与交互状态。
 
 {% tabs %}
 {% tab title="通知" %}
-![水印下方的三条通知](screenshots/Aster-Notifications.jpg)
+![浅色和深色通知，包含任务进度与操作按钮](screenshots/Aster-Notifications.jpg)
 {% endtab %}
 {% tab title="另存为" %}
 ![使用输入弹窗命名预设](screenshots/Aster-Profiles.jpg)

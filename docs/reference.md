@@ -52,6 +52,54 @@ description: 从窗口到控件，按用途查找创建方法、返回值和更�
 | `Summary` | 带图标色块的摘要行。指定 Label、Text、Color、Icon，后续用 `:Set(title, description, color)` 更新。 |
 | `Value`、`Paragraph`、`Divider` | Value 返回 TextLabel，直接更新 Text。Paragraph 用 Set 更新正文。Divider 直接传分隔文字。 |
 
+## 徽章
+
+用 `group:Badge` 单独显示状态，或在开关、按钮、下拉框和[子标签](navigation.md#子标签)上设置 `Badge`。主标签沿用文字或数字角标。更新徽章不会改变控件的值，也不会触发 `Changed`。
+
+```luau
+local status = group:Badge({
+    Label = "服务器", Text = "在线", Icon = "check",
+    Tone = "Success", Height = 22, Radius = 8,
+})
+local feature = group:Toggle({
+    Label = "实验功能", Default = false,
+    Badge = {Text = "Beta", Tone = "Purple", Style = "Outline"},
+})
+local inbox = tab:SubTab("消息", {
+    Badge = {Text = 126, Max = 99, HideZero = true, Tone = "Danger", Style = "Solid"},
+})
+
+status:Update({Text = "维护中", Tone = "Warning", Icon = "clock"})
+feature:UpdateBadge({Visible = false}) -- 暂时隐藏，保留样式
+feature:UpdateBadge({Visible = true})
+inbox:UpdateBadge({Text = 0}) -- 自动隐藏
+inbox:UpdateBadge({Text = 128}) -- 恢复显示 99+
+```
+
+### 更新方式
+
+- `SetBadge(value)` 替换整个徽章。传字符串或数字显示文字，传 `true` 显示圆点，传 `nil` 或 `false` 移除。
+- `UpdateBadge({ ... })` 只改指定字段。用 `Icon = false` 清除图标，用 `Dot = false` 退出圆点模式。
+- `GetBadge()` 返回当前设置。数字保留原值，表返回浅拷贝。独立徽章还提供简写 `Set`、`Update` 和 `Get`。
+
+### 外观与布局
+
+在创建窗口时传入 `BadgeDefaults = {Radius = 7, Gap = 8}` 即可统一样式。单个徽章的同名选项优先。尺寸单位为窗口缩放前的像素。
+
+| 选项 | 用法 |
+| --- | --- |
+| `Text`、`Max`、`HideZero` | 数字超过上限时加上 `+`，例如 `Max = 99`。默认显示 0。计数请传数字。 |
+| `Style`、`Tone` | 样式有 `Soft`（默认）、`Solid` 和 `Outline`。色调有 `Info`、`Success`、`Warning`、`Danger`、`Neutral`、`Purple`。未指定时跟随主题。兼容 `Solid = true`。 |
+| `Color`、`Background`、`TextColor` | 分别指定主题色、底色和文字色，使用 `Color3`。可用 `Transparency` 调整背景透明度，范围为 0 到 1。 |
+| `BorderColor`、`BorderWidth`、`Radius` | 描边颜色、粗细（0–3）和圆角半径。描边样式默认 1 像素。 |
+| `Icon`、`IconSize` | 内置图标名或 Roblox 图片资源 ID。省略文字可只显示图标。图标默认 14 像素。 |
+| `Font`、`TextSize`、`Height` | 默认使用 `Enum.Font.BuilderSansBold`、字号 13、高度 20。高度范围 14–26，字号和图标会限制在高度内。 |
+| `Padding`、`Gap` | 左右内边距 2–20，默认 8。与标题的间距 0–20，默认 7。 |
+| `MinWidth`、`MaxWidth` | 限制徽章宽度。默认最大宽度 98，可设为 24–180。 |
+| `Dot`、`DotSize` | 圆点模式使用主题色。直径 4–16，默认 8。 |
+| `Align`、`Overflow` | 控件标题旁可选 `Inline` 或 `Right`。空间不足时默认缩成圆点，也可选 `Hide` 或 `Truncate`。子标签随徽章宽度伸展，可横向滚动。 |
+| `Visible`、`Animate` | 设为 `false` 可隐藏徽章或关闭更新动画。独立行顶层的 `Visible` 控制整行，只隐藏徽章请用 `UpdateBadge`。 |
+
 ## 控件提示
 
 在创建控件时传入 `Tooltip`。鼠标悬停 0.38 秒或用手指长按 0.52 秒后显示。查看说明后松手，这次长按不会切换开关、打开下拉菜单或执行按钮。手机端松手后提示保留 2.6 秒，轻点其他位置、滚动页面或切换标签会提前关闭。

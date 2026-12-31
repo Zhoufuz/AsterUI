@@ -1,4 +1,4 @@
--- Aster UI · v1.13.0 · Client ModuleScript
+-- Aster UI · v1.14.0 · Client ModuleScript
 -- In Roblox Studio, require ReplicatedStorage.AsterUI from a LocalScript.
 local TweenService = game:GetService("TweenService")
 local Players = game:GetService("Players")
@@ -272,6 +272,9 @@ function Window:SetMotion(enabled)
 	self.gui:SetAttribute("ReducedMotion",not enabled)
 	self.backGui:SetAttribute("ReducedMotion",not enabled)
 	if not enabled and self.tipCard then self:HideTooltip(true) end
+	for _,item in ipairs(self.queue) do
+		if item.card then item:_syncTimer() end
+	end
 	if self.watermark then self:_refreshHUD() end
 	if not enabled and self.deck then
 		self:_settlePages()
@@ -757,153 +760,341 @@ function Window:ShowTooltip(target)
 end
 -- @endstudio
 
--- The queue belongs to the window, but lives outside the draggable frame.
--- Only visible entries spend their timeout. Each handle can also be closed manually.
+-- @studio Notifications Window,box,button,corner,stroke,icon,text,hover,move,new,onActivate,plain,px,pct,u,full,center,ink,white,muted,subtle,hex,bold,medium,regular
 local kinds={
-	success={hex("008659"),"check","成功"},
-	info={hex("1952E7"),"info","提示"},
-	warning={hex("B85100"),"alert","提醒"},
-	error={hex("D92D4B"),"close","错误"},
+	success={hex("008464"),"check","成功"},
+	info={hex("245BF4"),"info","提示"},
+	warning={hex("BE6409"),"alert","提醒"},
+	error={hex("D63150"),"close","错误"},
 }
+local anchors={TopLeft=0,TopCenter=.5,TopRight=1,BottomLeft=0,BottomCenter=.5,BottomRight=1}
+local function merged(base,patch)
+	local out=table.clone(base)
+	for k,v in pairs(patch) do out[k]=v end
+	return out
+end
+local function checked(o)
+	assert(kinds[o.Type or "success"],"Unknown notification Type")
+	assert(not o.Position or anchors[o.Position],"Unknown notification Position")
+	for _,k in ipairs({"Color","Background","TitleColor","MessageColor","BorderColor"}) do
+		assert(not o[k] or typeof(o[k])=="Color3","Notification "..k.." must be Color3")
+	end
+	for _,k in ipairs({"Duration","TitleSize","MessageSize","Lines","Radius","Width","Margin","Gap","MaxVisible","Transparency","IconSize"}) do
+		local v=o[k]
+		assert(v==nil or (type(v)=="number" and math.abs(v)<math.huge),"Invalid notification "..k)
+	end
+	assert(not o.Progress or type(o.Progress)=="number","Progress must be a number or false")
+	if o.Actions then
+		assert(type(o.Actions)=="table" and #o.Actions<=2,"Use at most two notification actions")
+		for _,a in ipairs(o.Actions) do
+			assert(type(a.Label)=="string" and (not a.Activated or type(a.Activated)=="function"),"Invalid notification action")
+		end
+	end
+	return o
+end
 
-local function unmount(item)
+-- A single clock drives both dismissal and the remaining-time indicator.
+local function stop(item)
 	if item.timer then task.cancel(item.timer) item.timer=nil end
-	if item.card then
-		item.remaining=math.max(.1,item.remaining-(os.clock()-item.started))
-		item.card:Destroy()
-		item.card=nil
+	if item.started then
+		item.remaining=math.max(0,item.remaining-(os.clock()-item.started))
+		item.started=nil
+	end
+	if item.fill and not item.options.Progress and item.duration>0 then
+		move(item.fill,0,{Size=pct(item.remaining/item.duration,1)})
 	end
 end
 
-function Window:ClearNotifications()
-	for _,item in ipairs(self.queue) do
-		item.closed=true
-		unmount(item)
-	end
-	table.clear(self.queue)
-end
-
--- A two-part stroke drains clockwise, leaving the text area free.
-local function countdown(face,c,time)
-	local outer=box(face,"Timer",pct(.5,.5),px(36,36))
-	outer.AnchorPoint=center
-	stroke(box(outer,"Orbit",px(1,1),px(34,34),nil,30),c,.8,1.7)
-	for i=0,1 do
-		local half=box(outer,"Half",px(i==0 and 18 or 0,0),px(18,36))
-		half.ClipsDescendants=true
-		local ring=box(half,"Ring",px(i==0 and -17 or 1,1),px(34,34),nil,30)
-		local rim=stroke(ring,c,0,1.8)
-		local mask=new("UIGradient",rim,{Rotation=i*180,Transparency=NumberSequence.new({
-			NumberSequenceKeypoint.new(0,1),NumberSequenceKeypoint.new(.498,1),
-			NumberSequenceKeypoint.new(.502,0),NumberSequenceKeypoint.new(1,0)})})
-		TweenService:Create(mask,TweenInfo.new(time/2,Enum.EasingStyle.Linear,Enum.EasingDirection.In,0,false,i*time/2),
-			{Rotation=(i+1)*180}):Play()
-	end
-end
-
-function Window:_mount(item)
-	local theme=kinds[item.kind]
-	local color=theme[1]
-	local card=box(self.tray,"Notice"..item.id,px(0,0),u(1,0,0,74))
-	item.card=card
-	card.Active=true
-	card:SetAttribute("Kind",item.kind)
-	for i=1,4 do
-		local shadow=box(card,"Shadow",px(-i,2),u(1,i*2,1,i*2),hex("25474C"),18+i)
-		shadow.BackgroundTransparency=.956+i*.007
-	end
-	local surface=box(card,"Surface",px(0,0),full,white,18)
-	surface.BackgroundTransparency=.055
-	stroke(surface,white,.12,1.2)
-	new("UIGradient",surface,{Color=ColorSequence.new({
-		ColorSequenceKeypoint.new(0,color:Lerp(white,.82)),
-		ColorSequenceKeypoint.new(.48,color:Lerp(white,.972)),
-		ColorSequenceKeypoint.new(1,white)})})
-	local left=17
-	if self.noticeIcons then
-		local sign=box(card,"Badge",px(32,37),px(25,25),color,18)
-		sign.AnchorPoint=center
-		icon(sign,theme[2],pct(.5,.5),15,white)
-		countdown(sign,color,item.remaining)
-		left=63
-	end
-	local title=text(card,"Title",item.title,px(left,10),u(1,-left-36,0,23),18,ink,bold)
-	local msg=text(card,"Message",item.message,px(left,33),u(1,-left-14,0,36),16,muted,regular)
-	msg.TextWrapped=true
-	msg.TextYAlignment=Enum.TextYAlignment.Top
-	local function centerText()
-		local one=msg.TextBounds.Y<=20*self.toastScale.Scale
-		title.Position=px(left,one and 14 or 8)
-		msg.Position=px(left,one and 39 or 31)
-	end
-	msg:GetPropertyChangedSignal("TextBounds"):Connect(centerText)
-	centerText()
-	local close=button(card,"Close",u(1,-36,0,6),px(33,33),line,17)
-	close.BackgroundTransparency=1
-	hover(close,.78)
-	icon(close,"close",pct(.5,.5),13,subtle)
-	close.Activated:Connect(function() item:Close() end)
+local function start(item)
+	if item.closed or not item.card or item.duration==0 or item.paused or item.hovered or item.timer then return end
 	item.started=os.clock()
-	item.timer=task.delay(item.remaining,function()
+	local seconds=math.max(.01,item.remaining)
+	if item.fill and not item.options.Progress and item.window.speed>0 then
+		move(item.fill,seconds,{Size=pct(0,1)},Enum.EasingStyle.Linear)
+	end
+	item.timer=task.delay(seconds,function()
 		item.timer=nil
-		item:Close()
+		item:Close("timeout")
 	end)
 end
 
-function Window:_placeNotices()
-	if self.dead then return end
-	local size=self.safe.AbsoluteSize
-	local zoom=math.clamp(size.X/965,.85,1)
-	if size.X<600 then zoom=.94 end
-	self.toastScale.Scale=zoom
-	local top=12
-	local wm=self.watermark
-	if not self.bottomNotice and wm and wm.Frame.Visible then
-		local pos=wm.Frame.Position
-		local dim=wm.Frame.Size
-		if pos.X.Offset+dim.X.Offset>size.X-335 and pos.Y.Offset<64 and size.Y>165 then
-			top=pos.Y.Offset+dim.Y.Offset+9
+-- Keep text at native resolution even when the window uses fractional UI scaling.
+local function fade(face,t,enter)
+	local function tween(obj,key)
+		local value=obj[key]
+		if value==1 then return end
+		if enter then obj[key]=1 end
+		move(obj,t,{[key]=enter and value or 1})
+	end
+	for _,obj in ipairs(face:GetDescendants()) do
+		if obj:IsA("GuiObject") then
+			tween(obj,"BackgroundTransparency")
+			if obj:IsA("TextLabel") then tween(obj,"TextTransparency") end
+			if obj:IsA("ImageLabel") then tween(obj,"ImageTransparency") end
+		elseif obj:IsA("UIStroke") then tween(obj,"Transparency") end
+	end
+end
+
+local function unmount(item,animate)
+	stop(item)
+	local card=item.card
+	item.card,item.fill,item.hovered=nil,nil,false
+	if not card then return end
+	if animate and item.window.speed>0 and item.options.Animate~=false then
+		card.Interactable=false
+		card.Active=false
+		local t=item.window.speed*.82
+		fade(card.Face,t,false)
+		move(card.Face,t,{Position=px(-10,-16)})
+		task.delay(t,function() card:Destroy() end)
+	else card:Destroy() end
+end
+
+local function finish(item,reason,animate)
+	item.closed=true
+	unmount(item,animate)
+	if item.options.Closed then task.defer(item.options.Closed,reason,item) end
+end
+
+function Window:ClearNotifications()
+	for _,item in ipairs(self.queue) do finish(item,self.dead and "destroy" or "clear",false) end
+	table.clear(self.queue)
+end
+
+local function measure(item,width,available)
+	local o=item.options
+	local compact=o.Compact
+	local padding=compact and 11 or 15
+	local glyph=math.clamp(o.IconSize or (compact and 16 or 19),12,26)
+	local tile=glyph+(compact and 10 or 15)
+	local left=padding+(o.Icon~=false and tile+(compact and 9 or 12) or 0)
+	local right=o.Closable==false and padding or 36
+	local span=math.max(20,width-left-right)
+	local ts=math.clamp(o.TitleSize or (compact and 15 or 17),12,24)
+	local ms=math.clamp(o.MessageSize or (compact and 13 or 15),11,22)
+	local titleHeight=item.title~="" and ts+5 or 0
+	local messageHeight=0
+	if item.message~="" then
+		local service=game:GetService("TextService")
+		local bounds=service:GetTextSize(plain(item.message),ms,regular,Vector2.new(span,4096))
+		local line=service:GetTextSize("Ag",ms,regular,Vector2.new(500,100)).Y
+		messageHeight=math.min(math.max(1,math.round(bounds.Y/math.max(1,line))),math.clamp(math.floor(o.Lines or 3),1,6))*(ms+3)
+	end
+	local body=math.max(o.Icon~=false and tile or 0,titleHeight+messageHeight+(titleHeight>0 and messageHeight>0 and 3 or 0),ts+5)
+	local actions=o.Actions and #o.Actions>0
+	local bar=o.Progress or (o.Timer~=false and item.duration>0)
+	local height=padding*2+body+(actions and 41 or 0)+(bar and 8 or 0)
+	if height>available and messageHeight>0 then
+		local reduction=math.min(messageHeight,math.ceil((height-available)/(ms+3))*(ms+3))
+		messageHeight-=reduction
+		local shorter=math.max(o.Icon~=false and tile or 0,titleHeight+messageHeight+(titleHeight>0 and messageHeight>0 and 3 or 0),ts+5)
+		height-=body-shorter
+		body=shorter
+	end
+	return {width=width,height=height,available=available,pad=padding,left=left,span=span,ts=ts,ms=ms,glyph=glyph,tile=tile,
+		title=titleHeight,message=messageHeight,body=body,actions=actions,bar=bar}
+end
+
+function Window:_mount(item,m,enter)
+	local o=item.options
+	local theme=kinds[item.kind]
+	local color=o.Color or theme[1]
+	local dark=o.Theme=="Dark"
+	local bg=o.Background or (dark and hex("192236") or hex("FCFDFF"))
+	local fg=o.TitleColor or (dark and white or ink)
+	local dim=o.MessageColor or (dark and hex("C2CDE3") or hex("495A76"))
+	local radius=math.clamp(o.Radius or 16,0,32)
+	local card=box(self.tray,"Notice"..item.id,px(0,0),px(m.width,m.height))
+	item.card=card
+	card.Active=true
+	card:SetAttribute("Kind",item.kind)
+	local face=box(card,"Face",px(-10,-10),u(1,20,1,20))
+	if o.Shadow~=false then
+		for i=1,4 do
+			local shadow=box(face,"Shadow",px(10-i,13-i),u(1,-20+2*i,1,-20+2*i),hex("0A1938"),radius+i)
+			shadow.BackgroundTransparency=.959+i*.006
 		end
 	end
-	local limit=math.clamp(math.floor((size.Y-top-6)/(84*zoom)),1,math.min(3,self.maxNotices))
-	if size.X<600 or size.Y<420 then limit=math.min(limit,2) end
-	-- Fit the toast column beside a centered panel whenever there is room.
-	local gutter=((size.X-self.frame.AbsoluteSize.X)/2-24)/zoom
-	local width=gutter>=224 and math.min(316,math.floor(gutter)) or math.clamp(size.X-24,140,284)
-	self.tray.Size=px(width,math.min(limit,#self.queue)*84)
-	self.tray.AnchorPoint=Vector2.new(1,self.bottomNotice and 1 or 0)
-	self.tray.Position=u(1,-12,self.bottomNotice and 1 or 0,self.bottomNotice and -4 or top)
+	local panel=box(face,"Surface",px(10,10),px(m.width,m.height),bg,radius)
+	panel.BackgroundTransparency=math.clamp(o.Transparency or 0,0,1)
+	if o.Border~=false then stroke(panel,o.BorderColor or (dark and white or hex("9BADCB")),o.BorderColor and .1 or .78,1) end
+	local top=m.pad
+	if o.Icon~=false then
+		local tile=box(panel,"IconTile",px(m.pad,top),px(m.tile,m.tile),color:Lerp(bg,dark and .71 or .89),math.min(radius,11))
+		local tone=dark and color:Lerp(white,.48) or color
+		icon(tile,o.Icon or theme[2],pct(.5,.5),m.glyph,tone)
+	end
+	local ty=top+math.floor((m.body-m.title-m.message-(m.title>0 and m.message>0 and 3 or 0))/2)
+	text(panel,"Title",item.title,px(m.left,ty),px(m.span,m.title),m.ts,fg,bold)
+	local msg=text(panel,"Message",item.message,px(m.left,ty+m.title+(m.title>0 and 3 or 0)),px(m.span,m.message),m.ms,dim,regular)
+	msg.TextWrapped=true
+	msg.TextYAlignment=Enum.TextYAlignment.Top
+	if o.Closable~=false then
+		local close=button(panel,"Close",u(1,-36,0,math.max(3,top-5)),px(31,31),dim,10)
+		close.BackgroundTransparency=1
+		hover(close,.9)
+		icon(close,"close",pct(.5,.5),14,dim)
+		onActivate(close,function() item:Close("dismiss") end)
+	end
+	if m.actions then
+		local width=(m.width-2*m.pad-8*(#o.Actions-1))/#o.Actions
+		for i,a in ipairs(o.Actions) do
+			local primary=i==1
+			local tint=primary and color or dim
+			local b=button(panel,"Action"..i,px(m.pad+(i-1)*(width+8),top+m.body+10),px(width,31),tint,9)
+			b.BackgroundTransparency=primary and .87 or .92
+			hover(b,.78)
+			text(b,"Label",a.Label,px(5,0),u(1,-10,1,0),14,dark and tint:Lerp(white,.55) or tint,bold,Enum.TextXAlignment.Center)
+			onActivate(b,function()
+				if item.closed or item.card~=card then return end
+				if a.Close~=false then item:Close("action") end
+				if a.Activated then a.Activated(item) end
+			end)
+		end
+	end
+	if m.bar then
+		local track=box(panel,"Track",px(m.pad,m.height-10),px(m.width-2*m.pad,3),color,3)
+		track.BackgroundTransparency=.86
+		local amount=o.Progress or item.remaining/item.duration
+		item.fill=box(track,"Fill",px(0,0),pct(math.clamp(amount,0,1),1),color,3)
+	end
+	if o.PauseOnHover~=false then
+		card.MouseEnter:Connect(function()
+			if item.card==card then item.hovered=true stop(item) end
+		end)
+		card.MouseLeave:Connect(function()
+			if item.card==card then item.hovered=false start(item) end
+		end)
+	end
+	if enter and self.speed>0 and o.Animate~=false then
+		fade(face,self.speed,true)
+		face.Position=px(-10,self.bottomNotice and 6 or -26)
+		move(face,self.speed*1.4,{Position=px(-10,-10)})
+	end
+	start(item)
+end
+
+function Window:_placeNotices()
+	if self.dead or not self.tray then return end
+	local size=self.safe.AbsoluteSize
+	local cfg=self.noticeDefaults
+	local zoom=size.X<600 and .94 or math.clamp(size.X/965,.85,1)
+	self.toastScale.Scale=zoom
+	local margin=math.clamp(cfg.Margin or 14,0,60)
+	local gap=math.clamp(cfg.Gap or 10,0,32)
+	local width=math.floor(math.min(math.clamp(cfg.Width or 330,180,560),math.max(120,(size.X-2*margin)/zoom)))
+	local anchor=anchors[cfg.Position]
+	local bottom=self.bottomNotice
+	local left=(size.X-width*zoom)*anchor+margin*(1-anchor*2)
+	local edge=margin
+	local wm=self.watermark
+	if wm and wm.Frame.Visible then
+		local pos=wm.Frame.AbsolutePosition-self.safe.AbsolutePosition
+		local dim=wm.Frame.AbsoluteSize
+		local distance=bottom and size.Y-pos.Y-dim.Y or pos.Y
+		if pos.X+dim.X>left and pos.X<left+width*zoom and distance<margin+56 and distance+dim.Y+110<size.Y then
+			edge=math.max(edge,distance+dim.Y+gap)
+		end
+	end
+	if cfg.AvoidHeader~=false and not bottom and self.frame.Visible and not self.mini then
+		local pos=self.frame.AbsolutePosition-self.safe.AbsolutePosition
+		local sizeX=self.frame.AbsoluteSize.X
+		local safeY=pos.Y+58*self.scale.Scale
+		if pos.X+sizeX>left and pos.X<left+width*zoom and pos.Y<edge+30 and safeY+145<size.Y then
+			edge=math.max(edge,safeY)
+		end
+	end
+	local available=math.floor((size.Y-edge-margin)/zoom)
+	self.tray.Size=px(width,0)
+	self.tray.AnchorPoint=Vector2.zero
+	self.tray.Position=px(left,bottom and size.Y-edge or edge)
+	local limit=self.maxNotices
+	if size.X<600 or size.Y<330 then limit=math.min(limit,2) end
+	local y=0
 	for i,item in ipairs(self.queue) do
+		local m
+		if i<=limit then
+			if not item.layout or item.layout.width~=width or item.layout.available~=available then item.layout=measure(item,width,available) end
+			m=item.layout
+			if i>1 and (y+m.height)*zoom>size.Y-edge-margin then limit=i-1 end
+		end
 		if i>limit then
 			if not item.card then break end
-			unmount(item)
+			unmount(item,false)
 		else
-			local isNew=not item.card
-			if isNew then self:_mount(item) end
-			local y=(self.bottomNotice and (math.min(limit,#self.queue)-i) or (i-1))*84
-			if isNew then item.card.Position=px(65,y+4) end
-			move(item.card,self.speed,{Position=px(0,y)})
+			local pos=px(0,bottom and -y-m.height or y)
+			if not item.card or item.mounted~=m then
+				local enter=not item.card
+				if item.card then unmount(item,false) end
+				self:_mount(item,m,enter)
+				item.mounted=m
+				item.card.Position=pos
+			elseif item.target~=pos then
+				move(item.card,item.options.Animate==false and 0 or self.speed,{Position=pos})
+			end
+			item.target=pos
+			y+=m.height+gap
 		end
 	end
 end
 
--- Notify("Saved") or Notify({Type="info",Title="Sync",Message="Ready",Duration=4}).
+local function configure(item,o,reset)
+	local kind=o.Type or "success"
+	local duration=o.Duration or 3
+	if duration~=0 then duration=math.clamp(duration,.25,120) end
+	item.kind,item.options=kind,o
+	item.title,item.message=o.Title or kinds[kind][3],o.Message or ""
+	if reset or duration~=item.duration then item.remaining=duration end
+	item.duration=duration
+	item.layout=nil
+end
+
 function Window:Notify(options)
 	assert(not self.dead,"Window was destroyed")
 	if type(options)=="string" then options={Message=options} end
-	local kind=options.Type or "success"
-	assert(kinds[kind],"Type must be success, info, warning or error")
+	if options.Key~=nil then
+		for _,existing in ipairs(self.queue) do
+			if existing.key==options.Key then return existing:Update(options,true) end
+		end
+	end
 	local win=self
 	self.version+=1
-	local item={id=self.version,kind=kind,title=options.Title or kinds[kind][3],
-		message=options.Message or "",remaining=math.clamp(options.Duration or self.duration, .25, 120)}
-	function item:Close()
+	local item={id=self.version,key=options.Key,window=self,overrides=table.clone(options)}
+	configure(item,checked(merged(self.noticeDefaults,options)),true)
+	function item:Close(reason)
 		if self.closed then return end
-		self.closed=true
-		unmount(self)
+		finish(self,reason or "manual",true)
 		local at=table.find(win.queue,self)
 		if at then table.remove(win.queue,at) end
 		win:_placeNotices()
+	end
+	function item:_syncTimer() stop(self) start(self) end
+	function item:Pause()
+		if not self.closed then self.paused=true stop(self) end
+		return self
+	end
+	function item:Resume()
+		self.paused=false
+		start(self)
+		return self
+	end
+	function item:Update(patch,restart)
+		if self.closed then return self end
+		local overrides=merged(self.overrides,patch)
+		local o=checked(merged(win.noticeDefaults,overrides))
+		stop(self)
+		self.overrides=overrides
+		configure(self,o,restart or patch.Duration~=nil)
+		win:_placeNotices()
+		return self
+	end
+	function item:SetProgress(amount)
+		if self.closed then return self end
+		if amount==false or not self.options.Progress then return self:Update({Progress=amount}) end
+		local ratio=math.clamp(amount,0,1)
+		self.overrides.Progress,self.options.Progress=ratio,ratio
+		if self.fill then move(self.fill,self.options.Animate==false and 0 or win.speed,{Size=pct(ratio,1)}) end
+		return self
 	end
 	table.insert(self.queue,item)
 	if #self.queue<=self.maxNotices then self:_placeNotices() end
@@ -919,10 +1110,24 @@ function Window:NotificationCount()
 	return #self.queue,visible
 end
 
-function Window:SetNotificationPosition(bottom)
-	self.bottomNotice=bottom
+function Window:SetNotifications(patch)
+	local cfg=checked(merged(self.noticeDefaults or {},patch))
+	self.noticeDefaults=cfg
+	self.maxNotices=math.clamp(math.floor(cfg.MaxVisible or 3),1,6)
+	self.bottomNotice=cfg.Position:sub(1,6)=="Bottom"
+	for _,item in ipairs(self.queue) do
+		stop(item)
+		configure(item,merged(cfg,item.overrides),false)
+	end
 	self:_placeNotices()
+	return self
 end
+
+function Window:SetNotificationPosition(position)
+	if type(position)=="boolean" then position=position and "BottomRight" or "TopRight" end
+	return self:SetNotifications({Position=position})
+end
+-- @endstudio
 
 -- @studio Navigation Window,Page,plain,captionWidth,move,px,pct,u,full,center,box,button,text,icon,new,stroke,scroll,hover,readable,ink,muted,subtle,glass,line,white,bold,medium,corner,typeSize
 local TabGroup={}
@@ -2092,6 +2297,7 @@ local function subButton(page,entry,label,symbol)
 	local width=math.clamp(captionWidth(label,15)+24+inset,62,208)
 	local b=button(page.subBar,"SubTab"..(entry==page and 0 or entry.index),px(0,0),px(width,32),white,10)
 	entry.subButton=b
+	entry.subWidth=width
 	local title=text(b,"Label",label,px(8+inset,0),u(1,-16-inset,1,0),15,muted,medium,Enum.TextXAlignment.Center)
 	title.TextTruncate=Enum.TextTruncate.AtEnd
 	local tint
@@ -2117,6 +2323,14 @@ function Page:_layoutSubs(t)
 	local current=self.activeSub or self
 	local function place(entry)
 		local b=entry.subButton
+		if entry.subBadge then
+			local badge=entry.subBadge
+			local gap=badge.width>0 and self.window.navigation.Badges and badge.width+badge.gap or 0
+			badge.node.Visible=gap>0
+			b.Size=px(entry.subWidth+gap,32)
+			b.Label.Size=u(1,-8-b.Label.Position.X.Offset-gap,1,0)
+			badge.node.Position=px(entry.subWidth+badge.gap-8,16)
+		end
 		b.Visible=entry~=self or #self.items>0
 		entry.body.Visible=entry==current
 		if not b.Visible then return end
@@ -2128,9 +2342,11 @@ function Page:_layoutSubs(t)
 	for _,sub in ipairs(self.subTabs) do place(sub) end
 	bar.CanvasSize=px(x,0)
 	local b=current.subButton
-	local width=self.width+6
-	local left=b.Position.X.Offset
-	local right=left+b.Size.X.Offset
+	local scale=self.window.scale.Scale
+	local width=(self.width+6)*scale
+	x*=scale
+	local left=b.Position.X.Offset*scale
+	local right=left+b.Size.X.Offset*scale
 	local origin=math.clamp(bar.CanvasPosition.X,right-width+3,math.max(left-3,right-width+3))
 	move(bar,t,{CanvasPosition=Vector2.new(math.clamp(origin,0,math.max(0,x-width)),0)})
 end
@@ -2164,7 +2380,7 @@ function Page:SubTab(title,opts)
 	self.subIds[id]=sub
 	if index==1 and #self.items==0 then self.activeSub=sub end
 	subButton(self,sub,title,opts.Icon)
-	self:_layoutSubs(0)
+	if opts.Badge then sub:SetBadge(opts.Badge) else self:_layoutSubs(0) end
 	return sub
 end
 
@@ -2194,6 +2410,24 @@ function Page:SelectSubTab(key)
 	end
 	if win.current~=self then self:Select() end
 	return true
+end
+
+function Sub:GetBadge()
+	if self.subBadge then
+		local v=self.subBadge.value
+		return type(v)=="table" and table.clone(v) or v
+	end
+end
+
+function Sub:UpdateBadge(patch)
+	return self:SetBadge(self.window:_patchBadge(self:GetBadge(),patch))
+end
+
+function Sub:SetBadge(value)
+	if not self.subBadge then self.subBadge=self.window:_newBadge(self.subButton) end
+	self.subBadge:set(value)
+	self.parentPage:_layoutSubs(0)
+	return self
 end
 
 function Sub:Select() return self.parentPage:SelectSubTab(self) end
@@ -2404,8 +2638,10 @@ function UI.new(config)
 	local order=config.DisplayOrder or 40
 	assert(config.TransitionTime==nil or (type(config.TransitionTime)=="number" and config.TransitionTime>=0 and config.TransitionTime<=1),"TransitionTime must be 0..1")
 	local self=setmetatable({pages={},visits={},undo={},redo={},recentColors={},layers={},flags={},flagOrder={},usedKeys={},paints={},shadows={},offset=Vector2.zero,speed=.16,version=0,
-		accent=config.Accent or defaultAccent,queue={},duration=config.Duration or 3,
-		maxNotices=math.clamp(math.floor(config.MaxNotifications or 3),1,3),noticeIcons=true,bottomNotice=config.BottomNotice==true},Window)
+		accent=config.Accent or defaultAccent,queue={},noticeDefaults={Duration=config.Duration or 3,
+			MaxVisible=config.MaxNotifications or 3,Position=config.BottomNotice and "BottomRight" or "TopRight"}},Window)
+	self:SetNotifications(config.Notifications or {})
+	self.badgeDefaults=table.clone(config.BadgeDefaults or {})
 	self:SetTooltips(if config.Tooltips==nil then true else config.Tooltips)
 	self.gui=new("ScreenGui",nil,{Name=config.Name or "AsterUI",ResetOnSpawn=false,DisplayOrder=order,
 		ScreenInsets=Enum.ScreenInsets.CoreUISafeInsets,ZIndexBehavior=Enum.ZIndexBehavior.Sibling})
@@ -2557,7 +2793,7 @@ local function placeGroup(item,x,y,width)
 	for _,row in ipairs(group.rows) do
 		if not row.Visible then continue end
 		local h=row.Size.Y.Offset
-		local fits=switches and switches[row] and switches[row]+100<=width/2
+		local fits=switches and switches[row] and switches[row]+(row:GetAttribute("BadgeSpace") or 0)+100<=width/2
 		if fits and previous then
 			-- Two adjacent short switches can share a row on narrow screens.
 			previous.Size=u(.5,0,0,h)
@@ -2955,8 +3191,9 @@ local function action(p,name,title,pos,size,variant,c,cb)
 	return b
 end
 
-local function attach(group,row,opts)
+local function attach(group,row,opts,customBadge)
 	local c={Frame=row,enabled=true,visible=true,group=group}
+	if not customBadge then group:_badges(c,row.Label,opts.Badge) end
 	function c:SetTooltip(value)
 		group.window:SetTooltip(self.tooltipTarget or row,value)
 		if self._updateHelp then self:_updateHelp() end
@@ -3006,6 +3243,174 @@ local function attach(group,row,opts)
 	if opts.Visible==false then c:SetVisible(false) end
 	return c
 end
+
+-- @studio Badges Window,Group,attach,text,new,px,u,corner,move,captionWidth,readable,white,ink,bold,hex,stroke,icon,plain
+local tones={Success=hex("09845E"),Warning=hex("AE5B00"),Danger=hex("CC2849"),Info=hex("2458DC"),Neutral=hex("50617D"),Purple=hex("7546D8")}
+local function clone(v) return type(v)=="table" and table.clone(v) or v end
+local function options(v)
+	if type(v)=="table" then return table.clone(v) end
+	if v==true then return {Dot=true} end
+	return {Text=v}
+end
+
+function Window:_patchBadge(v,patch)
+	assert(type(patch)=="table","UpdateBadge expects an options table")
+	local result=options(v)
+	for key,val in pairs(patch) do result[key]=val end
+	return result
+end
+
+local function bounded(v,default,lo,hi)
+	if type(v)~="number" or v~=v then return default end
+	return math.clamp(math.round(v),lo,hi)
+end
+
+function Window:_newBadge(parent)
+	local node=text(parent,"Badge","",px(0,0),px(0,20),13,ink,bold,Enum.TextXAlignment.Center)
+	node.AnchorPoint=Vector2.new(0,.5)
+	node.Visible=false
+	corner(node,10)
+	local rim=stroke(node,ink,0,1)
+	local pad=new("UIPadding",node,{})
+	local win=self
+	local state={node=node,width=0,spec={}}
+	local function paint(accent)
+		local spec=state.spec
+		local color=spec.Color or tones[spec.Tone] or accent
+		local solid=state.style=="Solid" or state.round
+		local bg=state.round and color or spec.Background or (solid and color or color:Lerp(white,.86))
+		local fg=spec.TextColor or (solid and readable(bg) or color:Lerp(ink,.34))
+		node.BackgroundColor3,node.TextColor3=bg,fg
+		rim.Color=spec.BorderColor or color
+		if state.tint then state.tint(fg) end
+	end
+	self:_bind(paint)
+
+	function state:fit(limit)
+		local spec=self.spec
+		local small=self.width>limit
+		local dot=self.dot or (small and spec.Overflow~="Truncate")
+		local width=dot and self.dotSize or math.min(self.width,limit)
+		local height=dot and self.dotSize or self.height
+		local visible=self.width>0 and width<=(limit+.01) and width>0 and not (small and spec.Overflow=="Hide")
+		node.Visible=visible
+		if not visible then return 0 end
+		local showIcon=self.glyph and not dot and width>=self.iconSize+4
+		local space=showIcon and self.caption~="" and self.iconSize+4 or 0
+		local radius=dot and height/2 or bounded(spec.Radius,math.ceil(height/2),0,math.ceil(height/2))
+		node.UICorner.CornerRadius=UDim.new(0,radius)
+		node.Text=dot and "" or self.caption
+		node.Size=px(width,height)
+		pad.PaddingLeft=UDim.new(0,space)
+		if self.glyph then
+			self.glyph.Visible=showIcon
+			self.glyph.Position=u(0,space==0 and width/2 or math.max(2,math.min(self.padding,(width-space)/2))+self.iconSize/2-space,.5,0)
+		end
+		if self.round~=dot then self.round=dot paint(win.accent) end
+		rim.Enabled=not dot and self.border>0
+		local alpha=dot and 0 or self.alpha
+		if alpha~=self.target then
+			self.target=alpha
+			move(node,0,{BackgroundTransparency=alpha,TextTransparency=0})
+		end
+		return width+self.gap
+	end
+
+	function state:set(value)
+		local spec=win:_patchBadge(win.badgeDefaults,options(value))
+		for _,key in ipairs({"Color","TextColor","Background","BorderColor"}) do
+			assert(not spec[key] or typeof(spec[key])=="Color3","Badge."..key.." must be Color3")
+		end
+		local raw=spec.Text
+		local caption=raw and tostring(raw) or ""
+		if type(raw)=="number" and type(spec.Max)=="number" and raw>spec.Max then caption=tostring(spec.Max).."+" end
+		local height=bounded(spec.Height,20,14,26)
+		local size=bounded(spec.TextSize,math.min(13,height-2),10,height-2)
+		local font=spec.Font or bold
+		assert(typeof(font)=="EnumItem" and font.EnumType==Enum.Font,"Badge.Font must be Enum.Font")
+		local padding=bounded(spec.Padding,8,2,20)
+		local iconSize=bounded(spec.IconSize,math.min(14,height-2),8,height-2)
+		local span=spec.Icon and iconSize+(caption~="" and 4 or 0) or 0
+		local width=game:GetService("TextService"):GetTextSize(plain(caption),size,font,Vector2.new(4096,64)).X
+		local cap=bounded(spec.MaxWidth,98,24,180)
+		width=math.clamp(width+2*padding+span,bounded(spec.MinWidth,math.min(height+2,cap),0,cap),cap)
+		self.dot=spec.Dot==true
+		self.dotSize=bounded(spec.DotSize,8,4,16)
+		if self.dot then width=self.dotSize end
+		if not value or spec.Visible==false or (raw==0 and spec.HideZero) or (not self.dot and caption=="" and not spec.Icon) then width=0 end
+		self.width,self.gap=width,bounded(spec.Gap,7,0,20)
+		self.spec,self.value,self.caption=spec,clone(value),caption
+		self.style=spec.Style or (spec.Solid and "Solid" or "Soft")
+		self.height,self.padding=height,padding
+		self.alpha=typeof(spec.Transparency)=="number" and math.clamp(spec.Transparency,0,1) or (self.style=="Outline" and 1 or 0)
+		self.border=bounded(spec.BorderWidth,self.style=="Outline" and 1 or 0,0,3)
+		rim.Thickness=self.border
+		node.TextSize,node.Font=size,font
+		if self.iconId~=spec.Icon or self.iconSize~=iconSize then
+			if self.glyph then self.glyph:Destroy() end
+			self.iconId,self.iconSize,self.glyph,self.tint=spec.Icon,iconSize,nil,nil
+			if spec.Icon then self.glyph,self.tint=icon(node,spec.Icon,px(0,0),iconSize,ink) end
+		end
+		paint(win.accent)
+		self:fit(cap)
+		if width>0 and win.speed>0 and spec.Animate~=false then
+			move(node,0,{BackgroundTransparency=math.max(self.target,.6),TextTransparency=.65})
+			move(node,win.speed,{BackgroundTransparency=self.target,TextTransparency=0})
+		elseif width>0 then move(node,0,{BackgroundTransparency=self.target,TextTransparency=0}) end
+	end
+	return state
+end
+
+function Group:_badges(c,label,initial,right)
+	local group,win,row=self,self.window,c.Frame
+	local badge,pad
+	local function layout()
+		local width=label.AbsoluteSize.X/win.scale.Scale
+		local gap=badge:fit(width-25-badge.gap)
+		pad.PaddingRight=UDim.new(0,gap)
+		local at=width-gap
+		local align=badge.spec.Align or (right and "Right" or "Inline")
+		if align=="Inline" and label.TextXAlignment==Enum.TextXAlignment.Left then
+			at=math.min(at,captionWidth(label.Text,label.TextSize))
+		end
+		badge.node.Position=u(0,math.max(0,at)+badge.gap,.5,0)
+	end
+	function c:GetBadge() if badge then return clone(badge.value) end end
+	function c:UpdateBadge(patch) return self:SetBadge(win:_patchBadge(self:GetBadge(),patch)) end
+	function c:SetBadge(v)
+		if not badge then
+			if not v then return self end
+			badge=win:_newBadge(label)
+			pad=new("UIPadding",label,{})
+			for _,key in ipairs({"AbsoluteSize","Text","TextSize"}) do
+				label:GetPropertyChangedSignal(key):Connect(layout)
+			end
+		end
+		badge:set(v)
+		layout()
+		if group.switchWidths and group.switchWidths[row] then
+			row:SetAttribute("BadgeSpace",badge.width>0 and badge.width+badge.gap or 0)
+			group.page:_arrange()
+		end
+		return self
+	end
+	if initial then c:SetBadge(initial) end
+end
+
+function Group:Badge(opts)
+	local row,label=self:_row(opts)
+	label.Size=u(1,-40,1,0)
+	local c=attach(self,row,opts,true)
+	local spec=opts.Badge
+	if spec==nil then
+		spec=table.clone(opts)
+		spec.Visible=nil
+	end
+	self:_badges(c,label,spec,true)
+	c.Set,c.Get,c.Update=c.SetBadge,c.GetBadge,c.UpdateBadge
+	return c
+end
+-- @endstudio
 
 local function control(group,row,opts,draw,normalize)
 	local c=attach(group,row,opts)
@@ -3568,7 +3973,7 @@ function Group:Button(opts)
 	local row=self:_row({Label="",Id=opts.Id,Searchable=opts.Searchable,Keywords=opts.Keywords},40+2*inset)
 	row:SetAttribute("SearchLabel",opts.Label)
 	local win=self.window
-	local c=attach(self,row,opts)
+	local c=attach(self,row,opts,true)
 	local side=opts.Secondary
 	local gap=opts.Items and 51 or (side and (side.Width or 108)+8 or 0)
 	local function run()
@@ -3577,6 +3982,7 @@ function Group:Button(opts)
 		elseif opts.Items then win:Menu({Title=opts.Label,Items=opts.Items}) end
 	end
 	local main=action(row,"Main",opts.Label,px(18,inset),u(1,-36-gap,0,40),opts.Variant or "Primary",win.accent,run)
+	self:_badges(c,main.Caption,opts.Badge)
 	if side and side.Tooltip then c.tooltipTarget=main end
 	if opts.Tooltip then c:SetTooltip(opts.Tooltip) end
 	local spinner=box(main,"Busy",u(0,20,.5,0),px(16,16),nil,10)
@@ -5746,7 +6152,7 @@ function Group:HoldButton(opts)
 	assert(type(duration)=="number" and duration>=.25 and duration<=30,"Duration must be 0.25..30")
 	local row,label=self:_row(opts,win.compact and 56 or 70)
 	label.Visible=false
-	local c=attach(self,row,opts)
+	local c=attach(self,row,opts,true)
 	local btn=button(row,"Hold",px(18,win.compact and 6 or 12),u(1,-36,1,win.compact and -12 or -24),white,12)
 	-- Keep long-press confirmation exclusive to the main button.
 	local help
@@ -5767,6 +6173,7 @@ function Group:HoldButton(opts)
 	if opts.Tooltip then c:_updateHelp() end
 	local fill=box(btn,"Fill",px(0,0),pct(0,1),white,12)
 	local title=text(btn,"Caption",opts.Label,px(5,0),u(1,-10,1,0),17,ink,bold,Enum.TextXAlignment.Center)
+	self:_badges(c,title,opts.Badge)
 	local edge=stroke(btn,line,.34)
 	local watch,focus,track
 	local function colors()
@@ -5828,9 +6235,10 @@ end
 
 function Group:Banner(opts)
 	local row,label=self:_row(opts,opts.Height or (self.window.compact and 86 or 98))
-	local c=attach(self,row,opts)
+	local c=attach(self,row,opts,true)
 	local panel=box(row,"Banner",px(16,10),u(1,-32,1,-20),white,13)
 	local title=text(panel,"Heading","",px(44,7),u(1,-86,0,24),19,ink,bold)
+	self:_badges(c,title,opts.Badge)
 	local body=wrap(panel,"Body","",px(44,31),u(1,-53,1,-37),15,muted)
 	body.TextYAlignment=Enum.TextYAlignment.Top
 	label.Visible=false
@@ -7548,6 +7956,6 @@ function Window:Hotkeys(opts)
 end
 Window.HotKeys=Window.Hotkeys
 
-UI.Version="1.13.0"
+UI.Version="1.14.0"
 UI.Icon=icon
 return UI
