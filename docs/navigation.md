@@ -107,7 +107,7 @@ theme:Select()
 | 编辑、置顶、移动分组 | 右键标签 | 长按后松开 |
 | 查看全部标签 | 点顶部的页面路径或组名 | 点组名或当前页名称 |
 
-- 在宽屏下，点 Aster 旁边的按钮就能收起或展开侧栏。收起后悬停可以看到名称。没有专属图标的标签使用窗口图标。
+- 手动选择左侧或右侧导航时，点 Aster 旁边的按钮就能收起或展开侧栏。收起后悬停可以看到名称。没有专属图标的标签使用窗口图标。
 - 拖到导航边缘可自动滚动。拖出导航区域再松手可取消。普通滑动只滚动列表。
 - 置顶区跨组共用。取消置顶会回到所属组。要换到屏幕外的组，可以选「移至分组」。
 - 右键或长按选择「编辑名称、图标和颜色」。可用内置图标或填入当前体验有权限使用的图片 ID。HEX 接受六位色值，清空色值后跟随主题色。
@@ -135,19 +135,12 @@ theme:Select()
 | `Left`、`Right` | 始终使用指定的一侧。即使只有一个标签或在手机竖屏下，也会保留侧栏 |
 | `Top`、`Bottom` | 始终使用顶部或底部横向标签栏 |
 
-侧栏展开后如果控件区过窄，或可用高度不足，侧栏会临时缩成图标栏。此时顶部保留当前页入口和搜索。可用空间恢复后，侧栏回到上次手动选择的状态。拖动、置顶和当前页面都不受影响。
+手动选 `Left` 或 `Right` 时，手机横竖屏都默认显示图标和标签名称。窄屏会缩窄侧栏，长名称自动换行，控件区使用单列。点击标题旁的侧栏按钮可以切换为纯图标，再点一次展开。旋转屏幕保留手动选择。只有 `Auto` 会在空间不足时临时缩成图标栏。
 
-{% tabs %}
-{% tab title="左侧 · 手机" %}
-![竖屏左侧图标栏，右侧显示单列控件](screenshots/Aster-Side-Left.jpg)
-{% endtab %}
-{% tab title="右侧 · 手机" %}
-![竖屏右侧图标栏，左侧显示单列控件](screenshots/Aster-Side-Right.jpg)
-{% endtab %}
-{% endtabs %}
+![Studio 窄屏模拟，左侧和右侧导航同时展示图标与名称](screenshots/Aster-Mobile-Sidebars.jpg)
 
 ```luau
-win:SetNavigation({Position = "Right", Width = 184, CompactWidth = 52})
+win:SetNavigation({Position = "Right", Collapsed = false, Width = 184, CompactWidth = 52})
 local compactNow = win:IsIconRail()
 local userChoice = win:IsSidebarCollapsed()
 ```

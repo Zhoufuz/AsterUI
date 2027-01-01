@@ -1,5 +1,5 @@
 ---
-description: 为 Roblox 客户端创建可拖动的设置面板。本文档对应 Aster UI 1.17.0。
+description: 为 Roblox 客户端创建可拖动的设置面板。本文档对应 Aster UI 1.17.1。
 ---
 
 # Aster UI

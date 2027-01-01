@@ -1,4 +1,4 @@
--- Aster UI · v1.17.0 · Client ModuleScript
+-- Aster UI · v1.17.1 · Client ModuleScript
 -- In Roblox Studio, require ReplicatedStorage.AsterUI from a LocalScript.
 local TweenService = game:GetService("TweenService")
 local Players = game:GetService("Players")
@@ -1807,6 +1807,7 @@ function Window:_styleTab(page)
 	local badge=b.Badge
 	local glyph=page.glyph
 	b.Label.Visible=not self.iconRail
+	b.Label.TextWrapped=self.sidebar and not self.iconRail
 	b.Pin.Visible=page.pinned and not self.sidebar
 	b.Fallback.Visible=self.iconRail and not glyph
 	if self.iconRail then
@@ -1828,8 +1829,9 @@ function Window:_styleTab(page)
 	if pinWidth>0 then badgeWidth=0 end
 	local space=pinWidth+(badgeWidth>0 and badgeWidth+7 or 0)
 	local desired=captionWidth(page.title,o.FontSize)
-	local left=self.sidebar and 12 or math.max(6,math.floor((size-desired-iconWidth-space)/2))
-	local right=self.sidebar and 10 or left
+	local compactSide=self.sidebar and size<146
+	local left=self.sidebar and (compactSide and 8 or 12) or math.max(6,math.floor((size-desired-iconWidth-space)/2))
+	local right=self.sidebar and (compactSide and 6 or 10) or left
 	local width=math.max(1,size-left-right-iconWidth-space)
 	if glyph then
 		glyph.Visible=iconWidth>0
@@ -1843,7 +1845,16 @@ function Window:_styleTab(page)
 	b.Label.TextXAlignment=self.sidebar and Enum.TextXAlignment.Left or Enum.TextXAlignment.Center
 	b.Label.Position=px(left+iconWidth,0)
 	b.Label.Size=u(0,width,1,0)
-	b.Label.TextSize=o.FontSize
+	b.Label.TextSize=compactSide and math.min(o.FontSize,16) or o.FontSize
+	if self.sidebar and desired>width then
+		-- Reserve the selected font's height before placing the following tabs.
+		local bounds=Vector2.new(width,10000)
+		local service=game:GetService("TextService")
+		local title=plain(page.title)
+		local height=math.max(service:GetTextSize(title,b.Label.TextSize,bold,bounds).Y,
+			service:GetTextSize(title,b.Label.TextSize,medium,bounds).Y)
+		b.Size=px(size,math.max(o.Height,height+12))
+	end
 	b.UICorner.CornerRadius=UDim.new(0,o.Radius)
 	page.paint(true)
 end
@@ -1959,7 +1970,7 @@ function Window:_selection(t)
 	if o.Style=="Line" then
 		if self.sidebar then
 			pos+=px(0,6)
-			size=px(4,o.Height-12)
+			size=px(4,b.Size.Y.Offset-12)
 		else
 			pos+=px(6,o.Height-3)
 			size=px(math.max(1,size.X.Offset-12),3)
@@ -2124,6 +2135,8 @@ function Window:_sectionHeader(group,y,width)
 	b.Visible=true
 	b.Position=px(5,y)
 	b.Size=px(width,36)
+	b.Count.Visible=width>=146
+	b.Title.Size=u(1,-b.Title.Position.X.Offset-(b.Count.Visible and 55 or 29),1,0)
 	b.Count.Text=tostring(#group.pages)
 	move(b.Icon,self.speed,{Rotation=group.folded and -90 or 0})
 end
@@ -2169,7 +2182,7 @@ function Window:_sideTabs()
 			if b.Visible then
 				b.Position,b.Size=px(6,y),px(width-(self.iconRail and 12 or 14),o.Height)
 				self:_styleTab(page)
-				y+=o.Height+o.Gap
+				y+=b.Size.Y.Offset+o.Gap
 			end
 		end
 	end
@@ -2587,8 +2600,9 @@ function Window:_layout(animate)
 		maxW=1050
 	end
 	if side then
-		-- Leave a usable single column even with the widest icon rail.
-		s=math.min(s,math.max(.5,(size.X-edge)/(300+self.navigation.CompactWidth)))
+		-- Keep room for a labelled sidebar and one column on portrait screens.
+		local minWidth=self.navigation.Position=="Auto" and 300+self.navigation.CompactWidth or 436
+		s=math.min(s,math.max(.5,(size.X-edge)/minWidth))
 	end
 	local w=math.min(maxW,math.floor((size.X-edge)/s))
 	local h=math.min(maxH,math.floor((size.Y-edge)/s))
@@ -2605,12 +2619,12 @@ function Window:_layout(animate)
 	local nav=self.navigation
 	self.sidebar=side
 	self.bottomTabs=nav.Position=="Bottom"
-	-- An explicit side is sticky. Fit the rail to the window, never overwrite
-	-- the user's saved collapse preference on a temporary resize.
+	-- Only automatic navigation may override the saved collapse preference.
 	local expandedBody=w-2*pad-10-nav.Width
-	self.forcedRail=side and (stacked or expandedBody<660 or expandedBody*s<580 or h-bar-8<nav.Height*5+38)
+	self.forcedRail=side and nav.Position=="Auto" and (stacked or expandedBody<660 or expandedBody*s<580 or h-bar-8<nav.Height*5+38)
 	self.iconRail=side and (nav.Collapsed or self.forcedRail)
-	self.rail=side and (self.iconRail and nav.CompactWidth or nav.Width)+10 or 0
+	local sideWidth=math.min(nav.Width,math.max(116,w-2*pad-280))
+	self.rail=side and (self.iconRail and nav.CompactWidth or sideWidth)+10 or 0
 	local tabH=nav.Height+8
 	local extra=self.bottomTabs and tabH+9 or 0
 	if self.bottomTabs or (stacked and side) then
@@ -8706,6 +8720,6 @@ function Window:Hotkeys(opts)
 end
 Window.HotKeys=Window.Hotkeys
 
-UI.Version="1.17.0"
+UI.Version="1.17.1"
 UI.Icon=icon
 return UI
